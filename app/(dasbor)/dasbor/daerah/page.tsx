@@ -245,8 +245,8 @@ export default async function CapaianDaerah({ searchParams }: { searchParams: Pr
               <Link href="/dasbor/klaim" className="text-leaf underline underline-offset-4 hover:text-forest">
                 Ajukan klaim capaian daerah
               </Link>
-              <Link href="/" className="text-leaf underline underline-offset-4 hover:text-forest">
-                Lihat peta TPS
+              <Link href="/peta" className="text-leaf underline underline-offset-4 hover:text-forest">
+                Lihat semua TPS
               </Link>
             </div>
           </Section>

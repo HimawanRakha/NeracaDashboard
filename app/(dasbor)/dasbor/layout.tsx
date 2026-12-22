@@ -10,8 +10,8 @@ export default async function DashboardLayout({ children }: { children: React.Re
   if (!user) redirect("/login");
   const unit = user.unitId ? await prisma.unit.findUnique({ where: { id: user.unitId }, select: { name: true } }) : null;
   const items = DASHBOARD_NAV.filter((n) => n.roles.includes(user.role)).map(({ href, label }) => ({ href, label }));
-  // Jalan pulang ke aplikasi utama: kasir untuk operator, peta pasar untuk yang lain.
-  const extra = user.role === "OPERATOR" ? { href: "/kasir", label: "Kasir" } : { href: "/", label: "Peta pasar" };
+  // Jalan pulang ke aplikasi utama: kasir untuk operator, daftar toko untuk yang lain.
+  const extra = user.role === "OPERATOR" ? { href: "/kasir", label: "Kasir" } : { href: "/pasar", label: "Pasar" };
   return (
     <>
       <TopNav items={items} userName={user.name} roleLabel={ROLE_LABEL[user.role]} unitName={unit?.name} logout={logoutAction} extra={extra} />

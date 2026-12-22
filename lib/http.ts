@@ -39,7 +39,7 @@ export function errorResponse(err: unknown) {
   }
   console.error("[api] galat tak terduga", err);
   return NextResponse.json(
-    { error: { code: "INTERNAL", message: "Terjadi galat di server. Coba lagi; bila berulang, hubungi admin NERACA." } },
+    { error: { code: "INTERNAL", message: "Terjadi galat di server. Coba lagi; bila berulang, hubungi admin CycleSale." } },
     { status: 500 },
   );
 }

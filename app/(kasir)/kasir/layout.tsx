@@ -8,7 +8,7 @@ export default async function KasirLayout({ children }: { children: React.ReactN
   return (
     <div className="flex min-h-dvh flex-col bg-concrete">
       <SiteHeader />
-      <div className="flex flex-1 flex-col pb-[calc(4rem+env(safe-area-inset-bottom))] md:pb-0">{children}</div>
+      <div className="flex flex-1 flex-col pb-[calc(6rem+env(safe-area-inset-bottom))] md:pb-0">{children}</div>
     </div>
   );
 }

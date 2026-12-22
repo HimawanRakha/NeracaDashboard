@@ -20,7 +20,7 @@ const ICONS: Record<QuickIcon, LucideIcon> = {
 /** Tiga pintu peran utama. Urutan = urutan tampil. */
 const DOORS: { group: QuickGroup; title: string; desc: string; icon: LucideIcon }[] = [
   { group: "TPS", title: "Petugas TPS & bank sampah", desc: "Timbang karung, pasang di toko, dan layani pesanan di kasir.", icon: Recycle },
-  { group: "Pembeli", title: "Calon pembeli", desc: "Pengepul dan recycler: cari di peta, pesan, lalu ambil di TPS.", icon: ShoppingBag },
+  { group: "Pembeli", title: "Calon pembeli", desc: "Pengepul dan recycler: cari barang, pesan, lalu ambil di TPS.", icon: ShoppingBag },
   { group: "Pemerintah", title: "Pemerintah daerah (DLH)", desc: "Pantau capaian pengurangan sampah dan unduh rekap SIPSN.", icon: Landmark },
 ];
 

@@ -17,7 +17,7 @@ export function TopNav({ items, userName, roleLabel, unitName, logout, extra }: 
   return (
     <header className="sticky top-0 z-40 border-b border-line bg-paper/90 backdrop-blur-md no-print">
       <div className="mx-auto flex h-[72px] max-w-[1320px] items-center gap-8 px-5 md:px-8">
-        <Link href="/" className="shrink-0" aria-label="Beranda NERACA">
+        <Link href="/" className="shrink-0" aria-label="Beranda CycleSale">
           <Wordmark className="text-[19px]" />
         </Link>
         <nav aria-label="Navigasi utama" className="hidden min-w-0 flex-1 xl:block">

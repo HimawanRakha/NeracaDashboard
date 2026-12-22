@@ -21,6 +21,7 @@ export function AddToCart({
   returnTo,
   size = "lg",
   variant = "primary",
+  compact = false,
 }: {
   qrs: string[];
   label?: string;
@@ -28,19 +29,25 @@ export function AddToCart({
   inCart?: boolean;
   returnTo: string;
   size?: "lg" | "md";
-  variant?: "primary" | "secondary";
+  variant?: "primary" | "secondary" | "lime";
+  /** Teks pendek untuk bilah sempit di ponsel. */
+  compact?: boolean;
 }) {
   const [state, action, pending] = useActionState(addToCartAction, initial);
   const cls = cn(
     "flex cursor-pointer items-center justify-center gap-2 rounded-pill font-medium whitespace-nowrap transition-colors disabled:cursor-not-allowed",
     size === "lg" ? "h-14 px-8 text-[17px]" : "h-11 px-5 text-[15px]",
-    variant === "primary" ? "bg-ink text-paper hover:bg-leaf disabled:bg-[#a9b6ae]" : "bg-paper text-ink ring-1 ring-ink hover:bg-concrete",
+    variant === "primary"
+      ? "bg-ink text-paper hover:bg-leaf disabled:bg-[#a9b6ae]"
+      : variant === "lime"
+        ? "bg-lime text-forest hover:bg-[#eef56a] disabled:bg-[#d6dcc0]"
+        : "bg-paper text-ink ring-1 ring-ink hover:bg-concrete",
   );
 
   if (!role) {
     return (
       <Link href={`/login?callbackUrl=${encodeURIComponent(returnTo)}`} className={cls}>
-        <ShoppingCart aria-hidden="true" className="h-5 w-5" /> Masuk untuk membeli
+        <ShoppingCart aria-hidden="true" className="h-5 w-5" /> {compact ? "Masuk untuk beli" : "Masuk untuk membeli"}
       </Link>
     );
   }
@@ -56,7 +63,7 @@ export function AddToCart({
         ))}
         {done ? (
           <Link href="/keranjang" className={cn(cls, "bg-ok text-paper hover:bg-[#17603a]")}>
-            <Check aria-hidden="true" className="h-5 w-5" /> {state.message ?? "Ada di keranjang"}, lihat keranjang
+            <Check aria-hidden="true" className="h-5 w-5" /> {compact ? "Lihat keranjang" : `${state.message ?? "Ada di keranjang"}, lihat keranjang`}
           </Link>
         ) : (
           <button type="submit" disabled={pending} className={cls} aria-busy={pending || undefined}>

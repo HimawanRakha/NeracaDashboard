@@ -83,13 +83,18 @@ test("kiriman ulang bacaan dengan seq yang sama dicatat sekali (idempoten)", asy
   expect((await again.json()).duplicate).toBe(true);
 });
 
-test("tamu bisa melihat peta dan belanja, tetapi keranjang perlu masuk", async ({ page }) => {
+test("tamu bisa melihat beranda, pasar, peta, dan barang, tetapi keranjang perlu masuk", async ({ page }) => {
   await page.goto("/");
+  await expect(page.getByRole("heading", { level: 1, name: /beratnya sudah terbukti/ })).toBeVisible();
+  await page.getByRole("link", { name: "Buka pasar" }).first().click();
+  await expect(page).toHaveURL(/\/pasar$/);
+  await expect(page.getByRole("heading", { name: "Mau beli material apa hari ini?" })).toBeVisible();
+  await page.goto("/peta");
   await expect(page.getByRole("heading", { name: /Sampah terpilah siap dijual/ })).toBeVisible();
   await page.goto("/cari");
   await expect(page.getByText(/karung/).first()).toBeVisible();
   await page.locator('a[href^="/barang/"]').first().click();
-  await expect(page.getByRole("link", { name: "Masuk untuk membeli" })).toBeVisible();
+  await expect(page.getByRole("link", { name: /^Masuk untuk (membeli|beli)$/ }).filter({ visible: true }).first()).toBeVisible();
   await page.goto("/keranjang");
   await expect(page).toHaveURL(/\/login/);
 });
