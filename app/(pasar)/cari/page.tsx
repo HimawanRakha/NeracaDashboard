@@ -5,6 +5,8 @@ import { getSessionUser } from "@/lib/auth";
 import { buyerOrigin, listings, materialFromQuery } from "@/lib/market/queries";
 import { GRADES, MATERIALS, material } from "@/lib/market/catalog";
 import { kg } from "@/lib/format";
+import { prisma } from "@/lib/db";
+import { MATERIAL_PHOTO } from "@/lib/market/overview";
 import { ListingCard } from "@/components/market/bits";
 import { SortSelect } from "@/components/market/sort-select";
 import { cn } from "@/lib/cn";
@@ -32,6 +34,8 @@ export default async function ShopPage({ searchParams }: { searchParams: Promise
   const items = await listings({ q, material: m, grade: sp.k, sort: sp.urut ?? (origin ? "dekat" : undefined) }, origin);
   const totalG = items.reduce((s, i) => s + i.weightG, 0);
   const base: Params = { q: sp.q, m: sp.m, k: sp.k, urut: sp.urut };
+  const role = user?.role ?? null;
+  const inCart = role === "BUYER" ? new Set((await prisma.cartItem.findMany({ where: { userId: user!.id }, select: { batch: { select: { qrCode: true } } } })).map((c) => c.batch.qrCode)) : new Set<string>();
 
   const sorts = [
     ...(origin ? [{ value: "dekat", label: "Terdekat" }] : []),
@@ -41,32 +45,39 @@ export default async function ShopPage({ searchParams }: { searchParams: Promise
   ];
 
   return (
-    <main className="mx-auto flex w-full max-w-[1320px] flex-col gap-5 px-4 py-6 md:px-6 md:py-8">
-      <div className="flex flex-col gap-2">
-        <h1 className="text-[28px] leading-tight font-semibold md:text-[34px]">{m ? material(m).label : "Semua barang"}</h1>
-        <p className="text-[15px] text-graphite">
-          <span className="num font-semibold text-ink">{items.length} karung</span>, total {kg(totalG, 0)} kg siap dijual. Harga per kg dari TPS; dibayar di tempat sesuai berat saat diambil.
-        </p>
+    <main className="mx-auto flex w-full max-w-[1400px] flex-col gap-5 px-3 pt-3 md:px-5 md:pt-5">
+      <div className="wash-spring flex flex-col gap-4 rounded-[28px] px-4 py-6 md:rounded-[36px] md:px-8 md:py-8">
+        <div className="flex flex-col gap-1.5">
+          <h1 className="text-[28px] leading-tight font-semibold text-forest md:text-[36px]" style={{ letterSpacing: "-0.8px" }}>
+            {m ? material(m).label : "Semua barang"}
+          </h1>
+          <p className="text-[15px] text-graphite">
+            <span className="num font-semibold text-forest">{items.length} karung</span>, total {kg(totalG, 0)} kg siap dijual. Dibayar di toko sesuai berat saat diambil.
+          </p>
+        </div>
+        <form action="/cari" role="search" className="flex gap-2">
+          {sp.m ? <input type="hidden" name="m" value={sp.m} /> : null}
+          {sp.k ? <input type="hidden" name="k" value={sp.k} /> : null}
+          <label className="relative flex-1">
+            <span className="sr-only">Cari barang atau toko</span>
+            <Search aria-hidden="true" className="pointer-events-none absolute top-1/2 left-5 h-5 w-5 -translate-y-1/2 text-graphite" />
+            <input name="q" defaultValue={sp.q} type="search" placeholder="Cari kardus, botol, nama TPS" className="h-13 w-full rounded-pill bg-paper pr-4 pl-13 text-[16px] ring-1 ring-line outline-none placeholder:text-mute focus:ring-2 focus:ring-leaf" />
+          </label>
+          <button type="submit" className="h-13 shrink-0 cursor-pointer rounded-pill bg-forest px-6 text-[15px] font-medium text-paper hover:bg-leaf">
+            Cari
+          </button>
+        </form>
       </div>
-
-      <form action="/cari" className="md:hidden" role="search">
-        {sp.m ? <input type="hidden" name="m" value={sp.m} /> : null}
-        <label className="relative block">
-          <span className="sr-only">Cari barang atau lokasi</span>
-          <Search aria-hidden="true" className="pointer-events-none absolute top-1/2 left-4 h-4 w-4 -translate-y-1/2 text-graphite" />
-          <input name="q" defaultValue={sp.q} type="search" placeholder="Cari kardus, botol, nama TPS…" className="h-12 w-full rounded-pill bg-concrete pr-4 pl-11 text-[16px] outline-none focus:ring-2 focus:ring-ink" />
-        </label>
-      </form>
       {q ? (
-        <p className="text-[15px]">
+        <p className="px-1 text-[15px]">
           Hasil untuk “{q}”.{" "}
-          <Link href={href(base, { q: undefined })} className="underline underline-offset-4">
+          <Link href={href(base, { q: undefined })} className="text-leaf underline underline-offset-4">
             Hapus pencarian
           </Link>
         </p>
       ) : null}
 
-      <nav aria-label="Jenis material" className="-mx-4 overflow-x-auto px-4 md:mx-0 md:px-0">
+      <nav aria-label="Jenis material" className="no-scrollbar -mx-3 overflow-x-auto px-3 md:mx-0 md:px-0">
         <ul className="flex gap-2 pb-1 md:flex-wrap">
           <li>
             <Chip href={href(base, { m: undefined, q: guessed ? undefined : sp.q })} active={!m}>
@@ -75,7 +86,7 @@ export default async function ShopPage({ searchParams }: { searchParams: Promise
           </li>
           {MATERIALS.map((x) => (
             <li key={x.code}>
-              <Chip href={href(base, { m: x.code, q: guessed ? undefined : sp.q })} active={m === x.code} color={x.color}>
+              <Chip href={href(base, { m: x.code, q: guessed ? undefined : sp.q })} active={m === x.code} color={x.color} photo={MATERIAL_PHOTO[x.code]}>
                 {x.short}
               </Chip>
             </li>
@@ -100,16 +111,16 @@ export default async function ShopPage({ searchParams }: { searchParams: Promise
       {items.length === 0 ? (
         <div className="flex flex-col items-start gap-3 rounded-3xl bg-concrete p-8">
           <h2 className="text-xl font-semibold">Belum ada barang yang cocok</h2>
-          <p className="text-graphite">Coba jenis atau kualitas lain, atau lihat peta untuk TPS terdekat.</p>
-          <Link href="/cari" className="rounded-pill bg-ink px-5 py-3 font-medium text-paper">
+          <p className="text-graphite">Coba jenis atau kualitas lain, atau lihat daftar toko untuk TPS terdekat.</p>
+          <Link href="/cari" className="rounded-pill bg-forest px-5 py-3 font-medium text-paper">
             Lihat semua barang
           </Link>
         </div>
       ) : (
-        <ul className="grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-4 lg:grid-cols-4 xl:grid-cols-5">
+        <ul className="grid grid-cols-2 gap-x-3 gap-y-5 pt-2 sm:grid-cols-3 md:gap-x-5 md:gap-y-6 xl:grid-cols-4 2xl:grid-cols-5">
           {items.map((it) => (
             <li key={it.qr} className="flex">
-              <ListingCard item={it} />
+              <ListingCard item={it} cart={{ role, inCart: inCart.has(it.qr) }} />
             </li>
           ))}
         </ul>
@@ -118,18 +129,20 @@ export default async function ShopPage({ searchParams }: { searchParams: Promise
   );
 }
 
-function Chip({ href, active, color, small, children }: { href: string; active: boolean; color?: string; small?: boolean; children: React.ReactNode }) {
+function Chip({ href, active, color, photo, small, children }: { href: string; active: boolean; color?: string; photo?: string; small?: boolean; children: React.ReactNode }) {
   return (
     <Link
       href={href}
       aria-current={active ? "true" : undefined}
       className={cn(
         "flex shrink-0 items-center gap-2 rounded-pill whitespace-nowrap transition-colors",
-        small ? "h-9 px-3.5 text-[13px]" : "h-10 px-4 text-[14px]",
-        active ? "bg-ink text-paper" : "bg-concrete text-ink hover:bg-concrete-2",
+        small ? "h-9 px-3.5 text-[13px]" : photo ? "h-12 pr-4 pl-1.5 text-[14px]" : "h-12 px-5 text-[14px]",
+        active ? "bg-forest text-paper" : "bg-paper text-forest ring-1 ring-line hover:bg-mint-2",
       )}
     >
-      {color ? <span aria-hidden="true" className="h-2.5 w-2.5 rounded-full" style={{ background: color }} /> : null}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      {photo ? <img src={photo} alt="" className="h-9 w-9 rounded-full object-cover" /> : null}
+      {color ? <span aria-hidden="true" className={cn("h-2.5 w-2.5 rounded-full", active && "ring-2 ring-lime")} style={{ background: color }} /> : null}
       {children}
     </Link>
   );

@@ -42,8 +42,8 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
       <div className="flex flex-col px-5 py-7 sm:px-10 lg:px-14">
         <div className="flex items-center justify-between gap-4">
           <Wordmark className="text-[19px]" />
-          <Link href="/" className="flex items-center gap-1.5 rounded-pill px-3 py-2 text-[14px] font-medium text-leaf hover:bg-mint">
-            <MapPin aria-hidden="true" className="h-4 w-4" /> Lihat peta tanpa masuk
+          <Link href="/pasar" className="flex items-center gap-1.5 rounded-pill px-3 py-2 text-[14px] font-medium text-leaf hover:bg-mint">
+            <MapPin aria-hidden="true" className="h-4 w-4" /> Lihat pasar tanpa masuk
           </Link>
         </div>
         <div className="flex flex-1 flex-col justify-center gap-8 py-10">
@@ -54,7 +54,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
             <h1 className="h-brand">
               Sampah terpilah, <span className="text-leaf">tercatat sampai tujuan.</span>
             </h1>
-            <p className="lede">TPS dan bank sampah menjual material terpilah, pembeli memesan dari peta, dan pemerintah daerah melihat tonase yang benar-benar tersalurkan.</p>
+            <p className="lede">TPS dan bank sampah menjual material terpilah, pembeli memesan dari pasar, dan pemerintah daerah melihat tonase yang benar-benar tersalurkan.</p>
           </div>
           {quick ? <QuickLogin accounts={quick} callbackUrl={callbackUrl} /> : null}
           <details className="card group w-full max-w-xl p-4 sm:p-5" open={!quick}>

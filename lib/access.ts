@@ -32,9 +32,9 @@ export const DASHBOARD_NAV: NavItem[] = [
 
 export const OPERATOR_ROLES: RoleName[] = ["OPERATOR", "TESTER", "ADMIN"];
 
-/** Halaman pasar yang dapat dibuka tanpa masuk: peta, belanja, toko, dan detail barang. */
+/** Halaman yang dapat dibuka tanpa masuk: beranda, pasar, peta, belanja, toko, dan detail barang. */
 export function isPublicPath(pathname: string): boolean {
-  return pathname === "/" || pathname === "/cari" || pathname.startsWith("/toko/") || pathname.startsWith("/barang/");
+  return pathname === "/" || pathname === "/pasar" || pathname === "/peta" || pathname === "/cari" || pathname.startsWith("/toko/") || pathname.startsWith("/barang/");
 }
 
 /** Peran yang melihat menu Admin (laporan, audit, uji, dan pengaturan lama). */
@@ -49,7 +49,7 @@ export function homeFor(role: RoleName): string {
       return "/kasir";
     case "BUYER":
     case "ADMIN":
-      return "/";
+      return "/pasar";
     case "REVIEWER":
       return "/dasbor/tinjauan";
     case "CLAIMANT":

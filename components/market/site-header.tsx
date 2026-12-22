@@ -5,7 +5,7 @@ import { logoutAction } from "@/app/login/actions";
 import { SiteNav, type NavUser } from "./site-nav";
 
 /** Header pasar dengan jumlah keranjang (pembeli) atau pesanan baru (kasir). */
-export async function SiteHeader() {
+export async function SiteHeader({ withSidebar = false }: { withSidebar?: boolean }) {
   const user = await getSessionUser();
   let nav: NavUser = null;
   let cartCount = 0;
@@ -16,5 +16,5 @@ export async function SiteHeader() {
     if (user.role === "BUYER") cartCount = await prisma.cartItem.count({ where: { userId: user.id } });
     if (user.role === "OPERATOR" && user.unitId) incoming = await prisma.order.count({ where: { sellerUnitId: user.unitId, status: "MENUNGGU" } });
   }
-  return <SiteNav user={nav} cartCount={cartCount} incoming={incoming} logout={logoutAction} />;
+  return <SiteNav user={nav} cartCount={cartCount} incoming={incoming} logout={logoutAction} withSidebar={withSidebar} />;
 }

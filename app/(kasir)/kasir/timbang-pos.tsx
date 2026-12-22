@@ -260,7 +260,7 @@ export function TimbangPos({ storeName, initial }: { storeName: string; initial:
           </p>
         ) : null}
 
-        <div className="sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] z-10 -mx-4 mt-auto flex flex-col gap-3 border-t border-line bg-paper px-4 pt-3 pb-1 md:bottom-0 md:-mx-5 md:flex-row md:items-center md:px-5">
+        <div className="sticky bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-10 -mx-4 mt-auto flex flex-col gap-3 border-t border-line bg-paper px-4 pt-3 pb-1 md:bottom-0 md:-mx-5 md:flex-row md:items-center md:px-5">
           <div className="flex flex-1 items-baseline justify-between gap-3 md:justify-start">
             <span className="num text-[15px] text-graphite">
               {reading ? kg(reading.weightG, 2) : "0,00"} kg × {rupiah(category ? effectivePrice : 0)}

@@ -2,7 +2,7 @@ import { prisma } from "./db";
 import { balanceRows } from "./balance";
 import { monthRange, recentMonths } from "./period";
 
-/** Rekap per unit per periode — kolom mengikuti kamus kategori NERACA dan padanan SIPSN. */
+/** Rekap per unit per periode — kolom mengikuti kamus kategori CycleSale dan padanan SIPSN. */
 export async function unitPeriodExport(opts: { from?: string; to?: string; includeTest?: boolean; unitId?: string | null }) {
   const months = recentMonths(12);
   const from = monthRange(opts.from ?? months[0]).start;

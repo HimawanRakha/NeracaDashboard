@@ -42,8 +42,8 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
       {list.length === 0 ? (
         <div className="flex flex-col items-start gap-3 rounded-3xl bg-concrete p-8">
           <h2 className="text-xl font-semibold">Belum ada pesanan di sini</h2>
-          <Link href="/" className="rounded-pill bg-ink px-5 py-3 font-medium text-paper">
-            Cari barang di peta
+          <Link href="/pasar" className="rounded-pill bg-ink px-5 py-3 font-medium text-paper">
+            Cari barang di pasar
           </Link>
         </div>
       ) : (
