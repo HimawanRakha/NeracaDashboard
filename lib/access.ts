@@ -66,6 +66,7 @@ export function homeFor(role: RoleName): string {
 /** Mengembalikan peran yang boleh membuka sebuah jalur halaman, atau null bila bebas untuk semua yang masuk. */
 export function rolesForPath(pathname: string): RoleName[] | null {
   if (pathname === "/kasir" || pathname.startsWith("/kasir/")) return ["OPERATOR"];
+  if (pathname === "/kamera") return ["OPERATOR", "ADMIN", "TESTER"];
   if (pathname === "/keranjang" || pathname.startsWith("/keranjang/") || pathname === "/pesanan" || pathname.startsWith("/pesanan/")) return ["BUYER"];
   if (pathname.startsWith("/operator")) return OPERATOR_ROLES;
   if (pathname.startsWith("/dasbor")) {

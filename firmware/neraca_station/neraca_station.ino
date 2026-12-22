@@ -35,6 +35,7 @@ Preferences prefs;
 long window_[WINDOW];
 int windowPos = 0, windowFill = 0;
 long lastSentG = 0;                      // bacaan stabil terakhir yang sudah diantrekan
+bool movedSinceSent = false;             // timbangan sempat bergoyang (material diaduk) sejak bacaan terakhir
 bool authFailed = false;
 unsigned long nextFlushAt = 0, backoffMs = 2000;
 
@@ -141,12 +142,16 @@ void sampleScale() {
   for (int i = 0; i < WINDOW; i++) { lo = min(lo, window_[i]); hi = max(hi, window_[i]); sum += window_[i]; }
   long avg = lround((double)sum / WINDOW);
 
-  if (avg < MIN_WEIGHT_G) { lastSentG = 0; return; }            // timbangan dikosongkan: siap untuk barang berikutnya
+  if (avg < MIN_WEIGHT_G) { lastSentG = 0; movedSinceSent = false; return; }   // timbangan dikosongkan: siap untuk barang berikutnya
   bool stable = (hi - lo) <= STABLE_BAND_G;
+  if (!stable && lastSentG > 0) movedSinceSent = true;
   bool changed = labs(avg - lastSentG) > STABLE_BAND_G;
-  if (stable && changed) {                                       // satu bacaan per tumpukan, bukan tiap 200 ms
+  // Satu bacaan per tumpukan, bukan tiap 200 ms. Setelah material diaduk (timbangan bergoyang lalu diam lagi)
+  // bacaan dikirim ulang walau beratnya sama: tanda bagi HP kamera untuk mengambil foto berikutnya.
+  if (stable && (changed || movedSinceSent)) {
     enqueue(avg);
     lastSentG = avg;
+    movedSinceSent = false;
     nextFlushAt = 0;
   }
 }

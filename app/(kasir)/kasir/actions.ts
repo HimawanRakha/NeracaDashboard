@@ -9,6 +9,8 @@ import { prisma } from "@/lib/db";
 import { AppError } from "@/lib/errors";
 import { acceptOrder, cancelOrder, completeOrder, createListing, updateListingPrice, weighOrderItem, withdrawListing, type WeighResult } from "@/lib/market/orders";
 import { lineTotal } from "@/lib/market/catalog";
+import { decisionRecord, sessionForListing } from "@/lib/capture";
+import { bestShot, REASON_CODES } from "@/lib/capture-votes";
 
 export type Result<T = null> = { ok: true; data: T } | { ok: false; error: string; code?: string };
 
@@ -49,6 +51,65 @@ export async function createListingAction(input: { readingId: string; photoId: s
         flowStartedAt: new Date(input.flowStartedAt),
       }),
     );
+    const r = await prisma.reading.findUnique({ where: { id: b.initialReadingId }, select: { stationId: true, seq: true } });
+    revalidatePath("/", "layout");
+    return {
+      qr: b.qrCode,
+      category: b.categoryCode,
+      grade: b.grade,
+      weightG: b.initialWeightG,
+      pricePerKg: b.priceRpPerKg ?? 0,
+      total: lineTotal(b.initialWeightG, b.priceRpPerKg ?? 0),
+      listedAt: (b.listedAt ?? new Date()).toISOString(),
+      station: r?.stationId ?? "",
+      seq: r?.seq ?? 0,
+    };
+  });
+}
+
+/**
+ * Simpan karung dari sesi foto & aduk: foto terbaik tampil di toko, semua foto + keputusan petugas
+ * tersimpan sebagai data latih, dan berat diambil dari bacaan stabil terakhir.
+ */
+export async function createCaptureListingAction(input: {
+  captureSessionId: string;
+  readingId: string | null;
+  category: string;
+  grade: string;
+  reasons: string[];
+  depositorId: string | null;
+  price: number;
+  flowStartedAt: string;
+}): Promise<Result<NewListing>> {
+  return run(async () => {
+    const user = await cashier();
+    if (!["A", "B", "C"].includes(input.grade)) throw new AppError(400, "INVALID", "Pilih grade barang");
+    const { session, shots, agg } = await sessionForListing(user, input.captureSessionId);
+    const lastWithReading = [...shots].reverse().find((s) => s.readingId !== null);
+    const readingId = input.readingId ?? lastWithReading?.readingId?.toString() ?? null;
+    if (!readingId) throw new AppError(400, "READING_REQUIRED", "Belum ada berat stabil dari timbangan untuk karung ini");
+    const photo = bestShot(shots, input.category);
+    const reasons = input.reasons.filter((r) => REASON_CODES.includes(r));
+    const grade = input.grade as Grade;
+    const b = await withTx(async (tx, audit) => {
+      const listed = await createListing(tx, audit, {
+        actor: userActor(user),
+        userId: user.id,
+        unitId: user.unitId,
+        readingId: BigInt(readingId),
+        photoId: photo?.id ?? null,
+        categoryCode: input.category,
+        grade,
+        priceRpPerKg: Math.round(input.price),
+        flowStartedAt: new Date(input.flowStartedAt),
+        depositorId: input.depositorId,
+        cvSuggested: agg.category?.code ?? null,
+      });
+      const record = decisionRecord(agg, { category: input.category, grade, reasons });
+      await tx.captureSession.update({ where: { id: session.id }, data: { ...record, state: "SELESAI", finishedAt: new Date(), batchId: listed.id } });
+      audit.push({ actor: userActor(user), action: "capture.decide", objectType: "BATCH", objectId: listed.id, after: { captureSessionId: session.id, photos: shots.length, ...record } });
+      return listed;
+    });
     const r = await prisma.reading.findUnique({ where: { id: b.initialReadingId }, select: { stationId: true, seq: true } });
     revalidatePath("/", "layout");
     return {

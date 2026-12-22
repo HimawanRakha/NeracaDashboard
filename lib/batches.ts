@@ -16,6 +16,8 @@ export type CreateBatchInput = {
   categoryCode: string;
   grade: Grade;
   depositorId?: string | null;
+  /** Usulan kamera yang dicatat; bila tidak diisi diambil dari foto. */
+  cvSuggested?: string | null;
   flowStartedAt: Date;
   testRunId?: string | null;
   /** Hanya untuk seed/skenario: waktu terbit QR. */
@@ -69,7 +71,7 @@ export async function createBatch(tx: Tx, audit: AuditBuffer, input: CreateBatch
       initialWeightG: reading.weightG,
       initialReadingId: reading.id,
       photoId: input.photoId ?? null,
-      cvSuggested: cvTop?.[0]?.label ?? null,
+      cvSuggested: input.cvSuggested !== undefined ? input.cvSuggested : (cvTop?.[0]?.label ?? null),
       flowStartedAt: input.flowStartedAt,
       createdById: input.userId,
       testRunId: input.testRunId ?? null,

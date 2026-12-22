@@ -5,6 +5,7 @@
   "description": "NERACA — sistem neraca massa dan paspor material sampah daur ulang (TKT 3–4)",
   "scripts": {
     "dev": "next dev -p 3000",
+    "dev:https": "next dev -p 3000 -H 0.0.0.0 --experimental-https",
     "build": "next build",
     "start": "next start -p 3000",
     "typecheck": "tsc --noEmit",

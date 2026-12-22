@@ -132,12 +132,13 @@ model Unit {
   users          User[]
   depositors     Depositor[]
   buyerNeeds     BuyerNeed[]
-  batchesOrigin  Batch[]     @relation("BatchOrigin")
-  batchesCurrent Batch[]     @relation("BatchCurrent")
-  lotsMade       Lot[]       @relation("LotUnit")
-  lotsCurrent    Lot[]       @relation("LotCurrent")
-  handoffsFrom   Handoff[]   @relation("HandoffFrom")
-  handoffsTo     Handoff[]   @relation("HandoffTo")
+  batchesOrigin  Batch[]          @relation("BatchOrigin")
+  batchesCurrent Batch[]          @relation("BatchCurrent")
+  lotsMade       Lot[]            @relation("LotUnit")
+  lotsCurrent    Lot[]            @relation("LotCurrent")
+  handoffsFrom   Handoff[]        @relation("HandoffFrom")
+  handoffsTo     Handoff[]        @relation("HandoffTo")
+  captures       CaptureSession[]
 }
 
 model User {
@@ -151,26 +152,29 @@ model User {
   createdAt    DateTime @default(now())
 
   photos           Photo[]
-  batchesCreated   Batch[]    @relation("BatchCreatedBy")
-  lotsCreated      Lot[]      @relation("LotCreatedBy")
-  handoffsSent     Handoff[]  @relation("HandoffSentBy")
-  handoffsReceived Handoff[]  @relation("HandoffReceivedBy")
+  batchesCreated   Batch[]          @relation("BatchCreatedBy")
+  lotsCreated      Lot[]            @relation("LotCreatedBy")
+  handoffsSent     Handoff[]        @relation("HandoffSentBy")
+  handoffsReceived Handoff[]        @relation("HandoffReceivedBy")
   claims           Claim[]
   testRuns         TestRun[]
   cartItems        CartItem[]
-  orders           Order[]    @relation("OrderBuyerUser")
+  orders           Order[]          @relation("OrderBuyerUser")
+  captures         CaptureSession[]
 }
 
 model Station {
-  id          String    @id // sama dengan station_id di firmware, contoh: BS-01
-  unitId      String
-  unit        Unit      @relation(fields: [unitId], references: [id])
-  apiKeyHash  String // bcrypt; kunci asli hanya ditampilkan sekali
-  capacityG   Int // 20000 untuk load cell lab
-  isSimulator Boolean   @default(false)
-  firmware    String?
-  lastSeenAt  DateTime?
-  readings    Reading[]
+  id           String           @id // sama dengan station_id di firmware, contoh: BS-01
+  unitId       String
+  unit         Unit             @relation(fields: [unitId], references: [id])
+  apiKeyHash   String // bcrypt; kunci asli hanya ditampilkan sekali
+  capacityG    Int // 20000 untuk load cell lab
+  isSimulator  Boolean          @default(false)
+  firmware     String?
+  lastSeenAt   DateTime?
+  cameraSeenAt DateTime? // HP kamera terakhir menyapa server
+  readings     Reading[]
+  captures     CaptureSession[]
 }
 
 model Reading {
@@ -226,21 +230,29 @@ model MaterialCategory {
 }
 
 model Photo {
-  id           String       @id @default(cuid())
-  path         String
-  sha256       String
-  phash        String // 16 digit heksadesimal (64 bit)
-  cvTop        Json? // [{label, p}] tiga teratas
-  modelVersion String?
-  cvLatencyMs  Int?
-  uploadedById String
-  uploadedBy   User         @relation(fields: [uploadedById], references: [id])
-  createdAt    DateTime     @default(now())
-  testRunId    String?
-  batch        Batch?
-  testRecords  TestRecord[]
+  id               String          @id @default(cuid())
+  path             String
+  sha256           String
+  phash            String // 16 digit heksadesimal (64 bit)
+  cvTop            Json? // [{label, p}] tiga teratas
+  modelVersion     String?
+  cvLatencyMs      Int?
+  uploadedById     String
+  uploadedBy       User            @relation(fields: [uploadedById], references: [id])
+  createdAt        DateTime        @default(now())
+  testRunId        String?
+  batch            Batch?
+  testRecords      TestRecord[]
+  // Foto dari sesi foto & aduk (beberapa sudut untuk satu karung)
+  captureSessionId String?
+  captureSession   CaptureSession? @relation(fields: [captureSessionId], references: [id])
+  shotIndex        Int?
+  weightG          Int? // berat stabil saat foto diambil
+  readingId        BigInt? // bacaan stabil yang memicu foto
+  retakes          Int? // berapa kali HP mengulang karena buram/gelap
 
   @@index([sha256])
+  @@index([captureSessionId])
   @@index([phash])
 }
 
@@ -277,6 +289,7 @@ model Batch {
   listedAt         DateTime?
   cartItems        CartItem[]
   orderItems       OrderItem[]
+  captureSession   CaptureSession?
 
   @@index([originUnitId, createdAt])
   @@index([status])
@@ -511,4 +524,39 @@ model OrderItem {
   handoff       Handoff?  @relation(fields: [handoffId], references: [id])
 
   @@unique([orderId, batchId])
+}
+
+enum CaptureState {
+  BERJALAN
+  SELESAI
+  DIBATALKAN
+}
+
+/// Sesi foto & aduk: satu karung difoto beberapa kali (diaduk di antaranya), lalu petugas memutuskan jenis dan grade.
+/// Foto + keputusan akhir menjadi data latih model kamera.
+model CaptureSession {
+  id            String       @id @default(cuid())
+  unitId        String
+  unit          Unit         @relation(fields: [unitId], references: [id])
+  stationId     String
+  station       Station      @relation(fields: [stationId], references: [id])
+  createdById   String
+  createdBy     User         @relation(fields: [createdById], references: [id])
+  state         CaptureState @default(BERJALAN)
+  manualShots   Int          @default(0) // permintaan "foto sekarang" dari kasir
+  createdAt     DateTime     @default(now())
+  finishedAt    DateTime?
+  cvCategory    String? // usulan gabungan kamera
+  cvGrade       Grade?
+  cvAgreement   Float? // porsi foto yang sepakat dengan usulan
+  finalCategory String? // keputusan petugas
+  finalGrade    Grade?
+  corrected     Boolean? // petugas mengganti usulan kamera
+  reasons       String[] // alasan cepat: kotor, basah, label, tutup, campur, isi
+  batchId       String?      @unique
+  batch         Batch?       @relation(fields: [batchId], references: [id])
+  photos        Photo[]
+
+  @@index([stationId, state])
+  @@index([unitId, createdAt])
 }
