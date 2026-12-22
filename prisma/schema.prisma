@@ -1,0 +1,513 @@
+// NERACA — skema basis data.
+// Semua berat dalam gram (Int), semua waktu dalam UTC, satu pembacaan timbangan
+// hanya dapat dipakai satu kali, dan setiap data buatan skenario uji membawa testRunId.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UnitType {
+  BANK_SAMPAH
+  TPS3R
+  PENGEPUL
+  RECYCLER
+}
+
+enum Role {
+  OPERATOR
+  REVIEWER
+  CLAIMANT
+  ADMIN
+  TESTER
+  BUYER // pengepul atau recycler yang membeli di pasar
+}
+
+enum Grade {
+  A
+  B
+  C
+}
+
+enum ObjectType {
+  BATCH
+  LOT
+}
+
+enum Status {
+  PENDING
+  VERIFIED
+  NEEDS_REVIEW
+  REJECTED
+}
+
+enum CheckStatus {
+  PASS
+  NEEDS_REVIEW
+  REJECTED
+}
+
+enum UsedBy {
+  BATCH_INITIAL
+  LOT_INITIAL
+  HANDOFF_SEND
+  HANDOFF_RECEIVE
+  TEST
+}
+
+enum ClaimPurpose {
+  EPR_PRODUSEN
+  CAPAIAN_DAERAH
+}
+
+enum ClaimStatus {
+  ACTIVE
+  CANCELLED
+}
+
+/// Keadaan barang di pasar. null = bukan barang toko (data lama atau data uji).
+enum SaleState {
+  TERSEDIA
+  DIPESAN
+  TERJUAL
+  DITARIK
+}
+
+enum OrderStatus {
+  MENUNGGU // menunggu konfirmasi TPS
+  DISIAPKAN // dikonfirmasi, siap diambil
+  SELESAI // diambil dan ditimbang ulang di kasir
+  DIBATALKAN
+}
+
+enum ActorType {
+  USER
+  STATION
+  SYSTEM
+}
+
+enum TestKind {
+  SCALE_ACCURACY
+  SCALE_STABILITY
+  OFFLINE_QUEUE
+  CHAIN_TRACE
+  ANOMALY_DETECTION
+  DOUBLE_CLAIM
+  CV_EVAL
+  MATCHING
+  RECORDING_TIME
+  INTEGRATION
+}
+
+enum TestState {
+  RUNNING
+  FINISHED
+  ABORTED
+}
+
+model Unit {
+  id        String   @id @default(cuid())
+  code      String   @unique // contoh: BS-SBY-01
+  type      UnitType
+  name      String
+  region    String
+  lat       Decimal? @db.Decimal(9, 6)
+  lng       Decimal? @db.Decimal(9, 6)
+  isTest    Boolean  @default(false) // unit fiktif untuk skenario
+  address   String? // alamat untuk peta dan toko
+  photoUrl  String? // foto depan TPS
+  phone     String?
+  openHours String? // contoh: Senin–Sabtu 07.00–15.00
+  createdAt DateTime @default(now())
+
+  ordersSold   Order[] @relation("OrderSeller")
+  ordersBought Order[] @relation("OrderBuyer")
+
+  stations       Station[]
+  users          User[]
+  depositors     Depositor[]
+  buyerNeeds     BuyerNeed[]
+  batchesOrigin  Batch[]     @relation("BatchOrigin")
+  batchesCurrent Batch[]     @relation("BatchCurrent")
+  lotsMade       Lot[]       @relation("LotUnit")
+  lotsCurrent    Lot[]       @relation("LotCurrent")
+  handoffsFrom   Handoff[]   @relation("HandoffFrom")
+  handoffsTo     Handoff[]   @relation("HandoffTo")
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  name         String
+  passwordHash String // bcrypt
+  role         Role
+  unitId       String? // wajib untuk OPERATOR
+  unit         Unit?    @relation(fields: [unitId], references: [id])
+  createdAt    DateTime @default(now())
+
+  photos           Photo[]
+  batchesCreated   Batch[]    @relation("BatchCreatedBy")
+  lotsCreated      Lot[]      @relation("LotCreatedBy")
+  handoffsSent     Handoff[]  @relation("HandoffSentBy")
+  handoffsReceived Handoff[]  @relation("HandoffReceivedBy")
+  claims           Claim[]
+  testRuns         TestRun[]
+  cartItems        CartItem[]
+  orders           Order[]    @relation("OrderBuyerUser")
+}
+
+model Station {
+  id          String    @id // sama dengan station_id di firmware, contoh: BS-01
+  unitId      String
+  unit        Unit      @relation(fields: [unitId], references: [id])
+  apiKeyHash  String // bcrypt; kunci asli hanya ditampilkan sekali
+  capacityG   Int // 20000 untuk load cell lab
+  isSimulator Boolean   @default(false)
+  firmware    String?
+  lastSeenAt  DateTime?
+  readings    Reading[]
+}
+
+model Reading {
+  id         BigInt    @id @default(autoincrement())
+  stationId  String
+  station    Station   @relation(fields: [stationId], references: [id])
+  seq        Int
+  weightG    Int
+  measuredAt DateTime? // null bila jam ESP32 belum tersinkron NTP
+  receivedAt DateTime  @default(now())
+  stable     Boolean
+  usedBy     UsedBy? // diisi atomik saat dipakai
+  usedAt     DateTime?
+  testRunId  String?
+  testRun    TestRun?  @relation(fields: [testRunId], references: [id])
+
+  batch          Batch?
+  lot            Lot?
+  handoffSend    Handoff?     @relation("HandoffSendReading")
+  handoffReceive Handoff?     @relation("HandoffReceiveReading")
+  testRecords    TestRecord[]
+
+  @@unique([stationId, seq])
+  @@index([stationId, receivedAt])
+  @@index([testRunId])
+}
+
+model Depositor {
+  // nasabah, hanya kode pseudonim
+  id        String    @id @default(cuid())
+  unitId    String
+  unit      Unit      @relation(fields: [unitId], references: [id])
+  code      String // contoh: N-0042
+  consent   Boolean   @default(false)
+  consentAt DateTime?
+  batches   Batch[]
+
+  @@unique([unitId, code])
+}
+
+model MaterialCategory {
+  code         String  @id // contoh: PET_BENING; sama dengan label model CV
+  name         String
+  sipsnCode    String?
+  localTerm    String? // istilah pengepul setempat
+  toleranceBp  Int // toleransi susut dalam basis poin; 300 = 3%
+  priceRpPerKg Int     @default(0) // harga acuan pasar untuk kualitas Bersih
+  active       Boolean @default(true)
+
+  batches    Batch[]
+  lots       Lot[]
+  buyerNeeds BuyerNeed[]
+}
+
+model Photo {
+  id           String       @id @default(cuid())
+  path         String
+  sha256       String
+  phash        String // 16 digit heksadesimal (64 bit)
+  cvTop        Json? // [{label, p}] tiga teratas
+  modelVersion String?
+  cvLatencyMs  Int?
+  uploadedById String
+  uploadedBy   User         @relation(fields: [uploadedById], references: [id])
+  createdAt    DateTime     @default(now())
+  testRunId    String?
+  batch        Batch?
+  testRecords  TestRecord[]
+
+  @@index([sha256])
+  @@index([phash])
+}
+
+model Batch {
+  id               String           @id @default(cuid())
+  qrCode           String           @unique // contoh: NRC-B-7F3K9Q
+  originUnitId     String
+  originUnit       Unit             @relation("BatchOrigin", fields: [originUnitId], references: [id])
+  currentUnitId    String
+  currentUnit      Unit             @relation("BatchCurrent", fields: [currentUnitId], references: [id])
+  depositorId      String?
+  depositor        Depositor?       @relation(fields: [depositorId], references: [id])
+  categoryCode     String
+  category         MaterialCategory @relation(fields: [categoryCode], references: [code])
+  grade            Grade
+  initialWeightG   Int
+  initialReadingId BigInt           @unique
+  initialReading   Reading          @relation(fields: [initialReadingId], references: [id])
+  photoId          String?          @unique
+  photo            Photo?           @relation(fields: [photoId], references: [id])
+  cvSuggested      String? // label usulan model
+  status           Status           @default(PENDING)
+  flowStartedAt    DateTime // layar alur A dibuka; untuk uji waktu pencatatan
+  createdById      String
+  createdBy        User             @relation("BatchCreatedBy", fields: [createdById], references: [id])
+  createdAt        DateTime         @default(now()) // QR terbit
+  testRunId        String?
+  testRun          TestRun?         @relation(fields: [testRunId], references: [id])
+  lotMember        LotMember?
+  claims           Claim[]
+  handoffs         Handoff[]
+  priceRpPerKg     Int? // harga jual per kg di pasar
+  saleState        SaleState?
+  listedAt         DateTime?
+  cartItems        CartItem[]
+  orderItems       OrderItem[]
+
+  @@index([originUnitId, createdAt])
+  @@index([status])
+  @@index([testRunId])
+  @@index([saleState, currentUnitId])
+}
+
+model Lot {
+  id            String           @id @default(cuid())
+  qrCode        String           @unique // contoh: NRC-L-2M8P4D
+  unitId        String
+  unit          Unit             @relation("LotUnit", fields: [unitId], references: [id])
+  currentUnitId String
+  currentUnit   Unit             @relation("LotCurrent", fields: [currentUnitId], references: [id])
+  categoryCode  String
+  category      MaterialCategory @relation(fields: [categoryCode], references: [code])
+  weightG       Int
+  readingId     BigInt           @unique
+  reading       Reading          @relation(fields: [readingId], references: [id])
+  status        Status           @default(PENDING)
+  createdById   String
+  createdBy     User             @relation("LotCreatedBy", fields: [createdById], references: [id])
+  createdAt     DateTime         @default(now())
+  testRunId     String?
+  members       LotMember[]
+  handoffs      Handoff[]
+
+  @@index([testRunId])
+}
+
+model LotMember {
+  lotId   String
+  batchId String @unique // satu batch hanya masuk satu lot
+  lot     Lot    @relation(fields: [lotId], references: [id])
+  batch   Batch  @relation(fields: [batchId], references: [id])
+
+  @@id([lotId, batchId])
+}
+
+model Handoff {
+  id               String     @id @default(cuid())
+  objectType       ObjectType
+  batchId          String?
+  batch            Batch?     @relation(fields: [batchId], references: [id])
+  lotId            String?
+  lot              Lot?       @relation(fields: [lotId], references: [id])
+  fromUnitId       String
+  fromUnit         Unit       @relation("HandoffFrom", fields: [fromUnitId], references: [id])
+  toUnitId         String
+  toUnit           Unit       @relation("HandoffTo", fields: [toUnitId], references: [id])
+  sendReadingId    BigInt     @unique
+  sendReading      Reading    @relation("HandoffSendReading", fields: [sendReadingId], references: [id])
+  receiveReadingId BigInt?    @unique
+  receiveReading   Reading?   @relation("HandoffReceiveReading", fields: [receiveReadingId], references: [id])
+  sentAt           DateTime   @default(now())
+  receivedAt       DateTime?
+  sentById         String
+  sentBy           User       @relation("HandoffSentBy", fields: [sentById], references: [id])
+  receivedById     String?
+  receivedBy       User?      @relation("HandoffReceivedBy", fields: [receivedById], references: [id])
+  testRunId        String?
+  orderItem        OrderItem?
+
+  @@index([fromUnitId, sentAt])
+  @@index([toUnitId, receivedAt])
+  @@index([testRunId])
+}
+
+model CheckResult {
+  id             String      @id @default(cuid())
+  ruleCode       String // V1 sampai V7
+  ruleVersion    Int
+  objectType     String // BATCH, LOT, HANDOFF, PHOTO
+  objectId       String
+  status         CheckStatus
+  detail         Json // angka pembanding, contoh {sendG, receiveG, deltaBp}
+  createdAt      DateTime    @default(now())
+  resolvedAt     DateTime?
+  resolvedById   String?
+  resolution     String? // ACCEPTED atau REJECTED — keputusan peninjau
+  resolutionNote String?
+  testRunId      String?
+
+  @@unique([ruleCode, objectType, objectId])
+  @@index([status, createdAt])
+}
+
+model Claim {
+  id          String       @id @default(cuid())
+  batchId     String
+  batch       Batch        @relation(fields: [batchId], references: [id])
+  lotId       String? // terisi bila klaim diajukan atas lot dan dipecah ke batch anggota
+  amountG     Int
+  claimantId  String // User berperan CLAIMANT
+  claimant    User         @relation(fields: [claimantId], references: [id])
+  purpose     ClaimPurpose
+  period      String // contoh: 2027-Q1
+  status      ClaimStatus  @default(ACTIVE)
+  createdAt   DateTime     @default(now())
+  cancelledAt DateTime?
+  testRunId   String?
+
+  @@index([batchId, purpose, status])
+}
+
+model BuyerNeed {
+  id           String           @id @default(cuid())
+  buyerUnitId  String
+  buyerUnit    Unit             @relation(fields: [buyerUnitId], references: [id])
+  categoryCode String
+  category     MaterialCategory @relation(fields: [categoryCode], references: [code])
+  minGrade     Grade
+  minVolumeG   Int
+  radiusKm     Int
+  pricePerKg   Int // rupiah; hanya ditampilkan agregat
+  active       Boolean          @default(true)
+}
+
+model RuleConfig {
+  version     Int      @id
+  params      Json // {phashMaxDistance, readingFreshSec, matchWeights, matchTopN}
+  createdById String
+  createdAt   DateTime @default(now())
+}
+
+model AuditLog {
+  id         BigInt    @id @default(autoincrement())
+  actorType  ActorType
+  actorId    String
+  action     String // contoh: batch.create, check.resolve
+  objectType String
+  objectId   String
+  before     Json?
+  after      Json?
+  at         DateTime  @default(now())
+  prevHash   String
+  hash       String    @unique // SHA-256(prevHash + isi baris)
+
+  @@index([objectType, objectId])
+}
+
+model TestRun {
+  id           String       @id @default(cuid())
+  code         String       @unique // contoh: UJI-L1.3-01
+  kind         TestKind
+  state        TestState    @default(RUNNING)
+  title        String
+  config       Json // parameter uji, contoh beban acuan atau jumlah batch
+  ruleVersion  Int?
+  modelVersion String?
+  firmware     String?
+  stationId    String?
+  startedById  String
+  startedBy    User         @relation(fields: [startedById], references: [id])
+  startedAt    DateTime     @default(now())
+  finishedAt   DateTime?
+  summary      Json? // angka ringkas untuk proposal, dihitung saat selesai
+  notes        String?
+  records      TestRecord[]
+  batches      Batch[]
+  readings     Reading[]
+
+  @@index([kind, startedAt])
+}
+
+model TestRecord {
+  id        BigInt   @id @default(autoincrement())
+  runId     String
+  run       TestRun  @relation(fields: [runId], references: [id])
+  seq       Int // nomor baris dalam uji
+  label     String? // contoh: "beban 2 kg ulangan 3" atau "V2 keluar > masuk"
+  input     Json // yang diberikan: beban acuan, anomali yang disisipkan, label foto
+  expected  Json? // hasil yang seharusnya
+  observed  Json // hasil yang terjadi, termasuk id objek yang dibuat
+  pass      Boolean?
+  readingId BigInt?
+  reading   Reading? @relation(fields: [readingId], references: [id])
+  photoId   String?
+  photo     Photo?   @relation(fields: [photoId], references: [id])
+  at        DateTime @default(now())
+
+  @@unique([runId, seq])
+}
+
+/// Keranjang pembeli: satu baris per barang.
+model CartItem {
+  userId  String
+  user    User     @relation(fields: [userId], references: [id])
+  batchId String
+  batch   Batch    @relation(fields: [batchId], references: [id])
+  addedAt DateTime @default(now())
+
+  @@id([userId, batchId])
+}
+
+/// Pesanan ke satu TPS. Dibayar di TPS saat diambil, sesuai berat timbangan saat itu.
+model Order {
+  id           String      @id @default(cuid())
+  code         String      @unique // contoh: PSN-7F3K9Q
+  pickupCode   String // 6 angka, ditunjukkan pembeli di kasir
+  sellerUnitId String
+  sellerUnit   Unit        @relation("OrderSeller", fields: [sellerUnitId], references: [id])
+  buyerUnitId  String
+  buyerUnit    Unit        @relation("OrderBuyer", fields: [buyerUnitId], references: [id])
+  buyerUserId  String
+  buyerUser    User        @relation("OrderBuyerUser", fields: [buyerUserId], references: [id])
+  status       OrderStatus @default(MENUNGGU)
+  pickupDate   DateTime? // rencana tanggal ambil
+  note         String?
+  cancelReason String?
+  createdAt    DateTime    @default(now())
+  acceptedAt   DateTime?
+  completedAt  DateTime?
+  cancelledAt  DateTime?
+  items        OrderItem[]
+
+  @@index([sellerUnitId, status])
+  @@index([buyerUnitId, status])
+}
+
+model OrderItem {
+  id            String    @id @default(cuid())
+  orderId       String
+  order         Order     @relation(fields: [orderId], references: [id])
+  batchId       String
+  batch         Batch     @relation(fields: [batchId], references: [id])
+  priceRpPerKg  Int // dikunci saat pesan
+  listedWeightG Int // berat saat dipasang di toko
+  finalWeightG  Int? // berat saat diambil (timbangan kasir)
+  weighedAt     DateTime?
+  handoffId     String?   @unique // serah terima yang mencatat timbang ulang
+  handoff       Handoff?  @relation(fields: [handoffId], references: [id])
+
+  @@unique([orderId, batchId])
+}
