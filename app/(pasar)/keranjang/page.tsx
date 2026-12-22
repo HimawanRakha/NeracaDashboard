@@ -1,0 +1,21 @@
+import type { Metadata } from "next";
+import { redirect } from "next/navigation";
+import { getSessionUser } from "@/lib/auth";
+import { buyerOrigin, cartFor } from "@/lib/market/queries";
+import { CartView } from "./cart-view";
+
+export const metadata: Metadata = { title: "Keranjang" };
+export const dynamic = "force-dynamic";
+
+export default async function CartPage() {
+  const user = await getSessionUser();
+  if (!user || user.role !== "BUYER") redirect("/login?callbackUrl=/keranjang");
+  const origin = await buyerOrigin(user.unitId);
+  const items = await cartFor(user.id, origin);
+  return (
+    <main className="mx-auto flex w-full max-w-[1100px] flex-col gap-6 px-4 py-6 md:px-6 md:py-8">
+      <h1 className="text-[28px] leading-tight font-semibold md:text-[34px]">Keranjang</h1>
+      <CartView items={items} />
+    </main>
+  );
+}
