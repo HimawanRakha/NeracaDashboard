@@ -67,7 +67,7 @@ export default async function Klaim() {
           </div>
         )}
       </Section>
-      <ClaimWorkspace batches={toJsonSafe<AvailBatch[]>(batches)} claims={toJsonSafe<ClaimRow[]>(claims)} quarter={currentQuarter()} isAdmin={isAdmin} />
+      <ClaimWorkspace batches={toJsonSafe<AvailBatch[]>(batches)} claims={toJsonSafe<ClaimRow[]>(claims)} quarter={currentQuarter()} isAdmin={isAdmin} defaultPurpose={user?.role === "GOVERNMENT" ? "CAPAIAN_DAERAH" : "EPR_PRODUSEN"} />
     </>
   );
 }

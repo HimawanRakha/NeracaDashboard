@@ -23,11 +23,11 @@ const parseKg = (s: string) => {
   return Number(t.includes(",") ? t.replace(/\./g, "").replace(",", ".") : t);
 };
 
-export function ClaimWorkspace({ batches, claims, quarter, isAdmin }: { batches: AvailBatch[]; claims: ClaimRow[]; quarter: string; isAdmin: boolean }) {
+export function ClaimWorkspace({ batches, claims, quarter, isAdmin, defaultPurpose = "EPR_PRODUSEN" }: { batches: AvailBatch[]; claims: ClaimRow[]; quarter: string; isAdmin: boolean; defaultPurpose?: Purpose }) {
   const router = useRouter();
   const formRef = useRef<HTMLDivElement>(null);
   const [qr, setQr] = useState("");
-  const [purpose, setPurpose] = useState<Purpose>("EPR_PRODUSEN");
+  const [purpose, setPurpose] = useState<Purpose>(defaultPurpose);
   const [period, setPeriod] = useState(quarter);
   const [amount, setAmount] = useState("");
   const [busy, setBusy] = useState(false);

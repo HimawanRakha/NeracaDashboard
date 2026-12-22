@@ -83,7 +83,7 @@ export function CheckoutForm({ items, buyerName, defaultDate }: { items: Item[];
             {state.error}
           </p>
         ) : null}
-        <button type="submit" disabled={pending} className="flex h-14 cursor-pointer items-center justify-center gap-2 rounded-pill bg-ink text-[17px] font-semibold text-paper hover:bg-[#333] disabled:opacity-60">
+        <button type="submit" disabled={pending} className="flex h-14 cursor-pointer items-center justify-center gap-2 rounded-pill bg-ink text-[17px] font-semibold text-paper hover:bg-leaf disabled:opacity-60">
           {pending ? <Spinner className="h-5 w-5" /> : null}
           {groups.length > 1 ? `Buat ${groups.length} pesanan` : "Buat pesanan"}
         </button>

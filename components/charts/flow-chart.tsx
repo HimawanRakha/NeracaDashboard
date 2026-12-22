@@ -9,24 +9,34 @@ export type FlowPoint = { label: string; range: string; inG: number; outG: numbe
 const IN = "var(--color-series-in)";
 const OUT = "var(--color-series-out)";
 
-function TooltipBox({ active, payload }: { active?: boolean; payload?: { payload: FlowPoint }[] }) {
+export type FlowLabels = { inLegend: string; outLegend: string; inShort: string; outShort: string; period: string; aria: string };
+const DEFAULT_LABELS: FlowLabels = {
+  inLegend: "Masuk: setoran tercatat",
+  outLegend: "Keluar: diterima recycler",
+  inShort: "Masuk",
+  outShort: "Keluar ke recycler",
+  period: "Minggu",
+  aria: "Grafik batang tonase masuk dan keluar per minggu",
+};
+
+function TooltipBox({ active, payload, labels = DEFAULT_LABELS }: { active?: boolean; payload?: { payload: FlowPoint }[]; labels?: FlowLabels }) {
   if (!active || !payload?.length) return null;
   const p = payload[0].payload;
   return (
-    <div className="rounded-xl bg-paper px-3.5 py-2.5 text-[13px] shadow-[0_2px_10px_rgba(24,24,24,0.12)] ring-1 ring-line">
+    <div className="rounded-xl bg-paper px-3.5 py-2.5 text-[13px] shadow-[0_2px_10px_rgba(12,52,44,0.12)] ring-1 ring-line">
       <p className="pb-1 font-medium">{p.range}</p>
       <p className="num flex items-center gap-2">
-        <span className="inline-block h-2.5 w-2.5 rounded-sm" style={{ background: IN }} aria-hidden="true" /> Masuk {kg(p.inG)} kg
+        <span className="inline-block h-2.5 w-2.5 rounded-sm" style={{ background: IN }} aria-hidden="true" /> {labels.inShort} {kg(p.inG)} kg
       </p>
       <p className="num flex items-center gap-2">
-        <span className="inline-block h-2.5 w-2.5 rounded-sm" style={{ background: OUT }} aria-hidden="true" /> Keluar ke recycler {kg(p.outG)} kg
+        <span className="inline-block h-2.5 w-2.5 rounded-sm" style={{ background: OUT }} aria-hidden="true" /> {labels.outShort} {kg(p.outG)} kg
       </p>
     </div>
   );
 }
 
 /** Tonase masuk (setoran tercatat) dan keluar (diterima recycler) per minggu, dengan tampilan tabel. */
-export function FlowChart({ data }: { data: FlowPoint[] }) {
+export function FlowChart({ data, labels = DEFAULT_LABELS }: { data: FlowPoint[]; labels?: FlowLabels }) {
   const [table, setTable] = useState(false);
   const max = Math.max(1, ...data.flatMap((d) => [d.inG, d.outG]));
   const unit = max >= 1_000_000 ? 1_000_000 : 1000;
@@ -36,10 +46,10 @@ export function FlowChart({ data }: { data: FlowPoint[] }) {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <ul className="flex flex-wrap gap-5 text-[13px]" aria-label="Keterangan">
           <li className="flex items-center gap-2">
-            <span className="inline-block h-3 w-3 rounded-sm" style={{ background: IN }} aria-hidden="true" /> Masuk: setoran tercatat
+            <span className="inline-block h-3 w-3 rounded-sm" style={{ background: IN }} aria-hidden="true" /> {labels.inLegend}
           </li>
           <li className="flex items-center gap-2">
-            <span className="inline-block h-3 w-3 rounded-sm" style={{ background: OUT }} aria-hidden="true" /> Keluar: diterima recycler
+            <span className="inline-block h-3 w-3 rounded-sm" style={{ background: OUT }} aria-hidden="true" /> {labels.outLegend}
           </li>
         </ul>
         <button type="button" onClick={() => setTable((v) => !v)} className="cursor-pointer text-[13px] text-graphite underline underline-offset-4 hover:text-ink" aria-pressed={table}>
@@ -51,9 +61,9 @@ export function FlowChart({ data }: { data: FlowPoint[] }) {
           <table className="w-full text-[14px]">
             <thead>
               <tr className="border-b border-line text-left text-graphite">
-                <th className="py-2 pr-4 font-normal">Minggu</th>
-                <th className="py-2 pr-4 text-right font-normal">Masuk (kg)</th>
-                <th className="py-2 text-right font-normal">Keluar ke recycler (kg)</th>
+                <th className="py-2 pr-4 font-normal">{labels.period}</th>
+                <th className="py-2 pr-4 text-right font-normal">{labels.inShort} (kg)</th>
+                <th className="py-2 text-right font-normal">{labels.outShort} (kg)</th>
               </tr>
             </thead>
             <tbody>
@@ -68,15 +78,15 @@ export function FlowChart({ data }: { data: FlowPoint[] }) {
           </table>
         </div>
       ) : (
-        <div className="h-[280px] w-full" role="img" aria-label="Grafik batang tonase masuk dan keluar per minggu">
+        <div className="h-[280px] w-full" role="img" aria-label={labels.aria}>
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={data} barGap={2} barCategoryGap="28%" margin={{ top: 8, right: 4, bottom: 0, left: 0 }}>
-              <CartesianGrid vertical={false} stroke="#ececea" />
-              <XAxis dataKey="label" tickLine={false} axisLine={{ stroke: "#d6d6d2" }} tick={{ fill: "#5e5e5a", fontSize: 12 }} />
-              <YAxis tickLine={false} axisLine={false} width={48} tick={{ fill: "#5e5e5a", fontSize: 12 }} tickFormatter={(v: number) => `${Math.round(v / unit).toLocaleString("id-ID")}`} label={{ value: unitLabel, position: "insideTopLeft", offset: 0, dy: -6, fill: "#5e5e5a", fontSize: 12 }} />
-              <Tooltip cursor={{ fill: "rgba(24,24,24,0.05)" }} content={<TooltipBox />} />
-              <Bar dataKey="inG" name="Masuk" fill={IN} radius={[4, 4, 0, 0]} maxBarSize={22} isAnimationActive={false} />
-              <Bar dataKey="outG" name="Keluar" fill={OUT} radius={[4, 4, 0, 0]} maxBarSize={22} isAnimationActive={false} />
+              <CartesianGrid vertical={false} stroke="var(--color-grid)" />
+              <XAxis dataKey="label" tickLine={false} axisLine={{ stroke: "var(--color-axis)" }} tick={{ fill: "#4a5b53", fontSize: 12 }} />
+              <YAxis tickLine={false} axisLine={false} width={48} tick={{ fill: "#4a5b53", fontSize: 12 }} tickFormatter={(v: number) => (v / unit).toLocaleString("id-ID", { maximumFractionDigits: unit === 1000 ? 0 : 1 })} label={{ value: unitLabel, position: "insideTopLeft", offset: 0, dy: -6, fill: "#4a5b53", fontSize: 12 }} />
+              <Tooltip cursor={{ fill: "rgba(12,52,44,0.05)" }} content={<TooltipBox labels={labels} />} />
+              <Bar dataKey="inG" name="Masuk" fill={IN} radius={[6, 6, 0, 0]} maxBarSize={26} isAnimationActive={false} />
+              <Bar dataKey="outG" name="Keluar" fill={OUT} radius={[6, 6, 0, 0]} maxBarSize={26} isAnimationActive={false} />
             </BarChart>
           </ResponsiveContainer>
         </div>

@@ -82,7 +82,7 @@ export function RegisterStation({ units }: { units: { id: string; name: string; 
               {copied ? "Tersalin" : "Salin"}
             </Button>
           </div>
-          <p className="text-[14px] text-[#cfcfca]">Tulis ke firmware sebagai API_KEY, atau ke tools/.station-keys.json untuk simulator.</p>
+          <p className="text-[14px] text-[#b9d3c6]">Tulis ke firmware sebagai API_KEY, atau ke tools/.station-keys.json untuk simulator.</p>
         </div>
       ) : null}
     </div>

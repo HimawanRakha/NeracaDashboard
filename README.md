@@ -4,13 +4,16 @@ Pasar sampah terpilah untuk ekonomi sirkular. TPS3R dan bank sampah menjual karu
 
 Di belakang layar tetap berjalan neraca massa dan paspor material: aturan V1–V7, log audit berantai hash, dan registri klaim yang memastikan tonase terverifikasi hanya diklaim sekali per tujuan pelaporan. Bagian ini ada di menu Admin.
 
-### Tiga peran
+### Tiga peran utama
+
+Halaman login membuka tiga pintu: petugas TPS, calon pembeli, dan pemerintah daerah. Admin sistem tersedia terpisah.
 
 | Peran | Yang dilakukan | Halaman |
 | --- | --- | --- |
+| Petugas TPS & bank sampah (kasir) | Timbang karung, foto, pilih jenis dan harga, terima pesanan, timbang ulang saat diambil | `/kasir`, `/kasir/pesanan`, `/kasir/stok` |
 | Pembeli (pengepul, recycler) | Cari barang di peta atau Belanja, masukkan keranjang, pesan, tunjukkan kode ambil di kasir | `/`, `/cari`, `/toko/…`, `/barang/…`, `/keranjang`, `/pesanan` |
-| Operator TPS (kasir) | Timbang karung, foto, pilih jenis dan harga, terima pesanan, timbang ulang saat diambil | `/kasir`, `/kasir/pesanan`, `/kasir/stok` |
-| Admin | Ringkasan pasar dengan grafik, dasbor neraca, paspor, klaim EPR, perangkat, pusat uji, pengaturan | `/dasbor`, `/dasbor/pasar` |
+| Pemerintah daerah (DLH) | Pantau tonase tercatat, tersalurkan, dan terverifikasi per bulan, jenis material, dan unit; unduh rekap SIPSN; klaim capaian daerah | `/dasbor/daerah`, `/dasbor/neraca`, `/dasbor/klaim`, `/dasbor/paspor` |
+| Admin sistem | Ringkasan pasar dengan grafik, dasbor neraca, paspor, klaim EPR, perangkat, pusat uji, pengaturan | `/dasbor`, `/dasbor/pasar` |
 
 Peta, Belanja, halaman toko, dan halaman barang terbuka tanpa masuk. Keranjang dan pesanan perlu akun pembeli.
 
@@ -84,13 +87,14 @@ Nama toko, alamat, dan koordinat pada data contoh bersifat rekaan atau perkiraan
 
 Kata sandi semua akun sama dengan `SEED_PASSWORD` di `.env` (hanya untuk lab).
 
-Halaman login juga punya **Masuk cepat**: satu klik untuk pembeli pengepul, pembeli recycler, kasir TPS3R, kasir bank sampah, atau admin, tanpa mengetik kata sandi. Bagian ini aktif otomatis saat `npm run dev` dan mati di produksi. Atur lewat `QUICK_LOGIN=true` atau `false`. Jalur ini hanya dapat memasuki akun contoh di `lib/quick-login.ts`, dan kata sandi tidak pernah dikirim ke peramban.
+Halaman login juga punya **Masuk cepat**: satu klik untuk kasir TPS3R, kasir bank sampah, pembeli pengepul, pembeli recycler, DLH kabupaten, atau admin, tanpa mengetik kata sandi. Bagian ini aktif otomatis saat `npm run dev` dan mati di produksi. Atur lewat `QUICK_LOGIN=true` atau `false`. Jalur ini hanya dapat memasuki akun contoh di `lib/quick-login.ts`, dan kata sandi tidak pernah dikirim ke peramban.
 
 | Email | Peran | Halaman awal |
 | --- | --- | --- |
 | `admin@neraca.lab` | Admin sistem | Ringkasan, semua halaman |
 | `peninjau@neraca.lab` | Peninjau | Antrean tinjauan |
-| `produsen@neraca.lab`, `dlh@neraca.lab` | Pengklaim | Registri klaim |
+| `dlh@neraca.lab` | Pemerintah daerah (DLH) | Capaian daerah |
+| `produsen@neraca.lab` | Pengklaim | Registri klaim |
 | `penguji@neraca.lab` | Penguji | Pusat uji |
 | `bs1@neraca.lab`, `bs2@neraca.lab`, `tps@neraca.lab`, `op-<kode toko>@neraca.lab` | Operator TPS (kasir) | Kasir |
 | `pengepul@neraca.lab` | Pembeli, Pengepul Sinar Jaya | Peta, diurutkan dari yang terdekat |
@@ -194,7 +198,7 @@ Tanpa model, aplikasi tetap berjalan: kasir memilih jenis sendiri, barang bertan
 
 ## Tampilan
 
-Gaya visual mengikuti ROBRIES: huruf Rubik, tinta #181818 di atas putih, tombol pil hitam. Ciri khas pasar adalah penanda peta berbentuk pil hitam berisi kg siap jual, dengan strip warna campuran material di bawah angkanya. Warna material dipakai sama di peta, kartu barang, dan kasir, dan selalu disertai nama. Layar kasir meniru mesin kasir: angka timbangan besar di panel gelap, tombol jenis besar, dan struk di sisi kanan. Peta memakai ubin OpenStreetMap. Status selalu tampil sebagai ikon + teks, tidak pernah hanya warna.
+Tema "hijau daur ulang": huruf Rubik, teks dan panel gelap hijau hutan `#0c342c`, aksi utama hijau daun `#076653`, aksen lumut `#e3ef26`, latar sage muda, kartu bersudut bulat, dan tombol pil. Token warna ada di `app/globals.css`. Ciri khas pasar adalah penanda peta berbentuk pil hijau tua berisi kg siap jual, dengan strip warna campuran material di bawah angkanya. Warna material dipakai sama di peta, kartu barang, dan kasir, dan selalu disertai nama. Layar kasir meniru mesin kasir: angka timbangan besar di panel gelap, tombol jenis besar, dan struk di sisi kanan. Peta memakai ubin OpenStreetMap. Status selalu tampil sebagai ikon + teks, tidak pernah hanya warna.
 
 ## Keputusan terbuka
 

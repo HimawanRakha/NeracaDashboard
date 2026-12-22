@@ -174,7 +174,7 @@ export function MarketMap({ stores, origin, initialMaterial }: { stores: StorePi
             </div>
             {origin ? (
               <p className="flex items-center gap-2 text-[13px] text-graphite">
-                <span aria-hidden="true" className="h-3 w-3 rounded-full bg-flake-blue ring-2 ring-[#2c64cf40]" /> Diurutkan dari yang terdekat ke {origin.name}
+                <span aria-hidden="true" className="h-3 w-3 rounded-full bg-leaf ring-2 ring-[#07665340]" /> Diurutkan dari yang terdekat ke {origin.name}
               </p>
             ) : null}
             <ul className="flex flex-col gap-2">
@@ -276,7 +276,7 @@ function StoreDetail({ store, mat, onBack }: { store: View; mat: MaterialCode | 
       </div>
 
       <div className="flex flex-wrap gap-2">
-        <Link href={`/toko/${store.code}${mat ? `?m=${mat}` : ""}`} className="flex h-12 flex-1 items-center justify-center gap-2 rounded-pill bg-ink px-6 text-[15px] font-medium text-paper hover:bg-[#333]">
+        <Link href={`/toko/${store.code}${mat ? `?m=${mat}` : ""}`} className="flex h-12 flex-1 items-center justify-center gap-2 rounded-pill bg-ink px-6 text-[15px] font-medium text-paper hover:bg-leaf">
           <ShoppingBag aria-hidden="true" className="h-4 w-4" /> Lihat {store.totalCount} barang
         </Link>
         <a

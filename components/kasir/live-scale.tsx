@@ -71,15 +71,15 @@ export function ScaleScreen({ scale, hint, compact = false }: { scale: ReturnTyp
   const { stations, stationId, setStationId, reading, lastSeen, offline, error, loading } = scale;
   if (!loading && stations && stations.length === 0) {
     return (
-      <div className="rounded-3xl bg-ink p-5 text-paper">
+      <div className="rounded-3xl panel-forest p-5">
         <p className="font-medium">Toko ini belum punya timbangan</p>
-        <p className="text-[14px] text-[#cfcfca]">Minta admin mendaftarkan timbangan. Berat tidak bisa diketik tangan.</p>
+        <p className="text-[14px] text-[#b9d3c6]">Minta admin mendaftarkan timbangan. Berat tidak bisa diketik tangan.</p>
       </div>
     );
   }
   return (
-    <div className="flex flex-col gap-3 rounded-3xl bg-ink p-5 text-paper" aria-live="polite">
-      <div className="flex items-center justify-between gap-3 text-[13px] text-[#cfcfca]">
+    <div className="flex flex-col gap-3 rounded-3xl panel-forest p-5" aria-live="polite">
+      <div className="flex items-center justify-between gap-3 text-[13px] text-[#b9d3c6]">
         <span className="flex items-center gap-2">
           <Scale aria-hidden="true" className="h-4 w-4" />
           {stations && stations.length > 1 ? (
@@ -104,17 +104,17 @@ export function ScaleScreen({ scale, hint, compact = false }: { scale: ReturnTyp
             </>
           ) : (
             <>
-              <span aria-hidden="true" className={cn("h-2 w-2 rounded-full", reading ? "bg-[#5fd38d]" : "bg-[#8a8a86]")} />
+              <span aria-hidden="true" className={cn("h-2 w-2 rounded-full", reading ? "bg-lime" : "bg-[#7d958a]")} />
               {reading ? "Stabil" : "Menunggu"}
             </>
           )}
         </span>
       </div>
-      <p className={cn("num text-right leading-none font-semibold tracking-tight", compact ? "text-[52px]" : "text-[64px] md:text-[76px]", !reading && "text-[#5c5c59]")}>
+      <p className={cn("num text-right leading-none font-semibold tracking-tight", compact ? "text-[52px]" : "text-[64px] md:text-[76px]", reading ? "text-lime" : "text-[#4f6e62]")}>
         {reading ? kg(reading.weightG, 2) : "0,00"}
         <span className="ml-2 text-[24px] font-normal">kg</span>
       </p>
-      <p className="min-h-5 text-[13px] text-[#cfcfca]">{reading ? `Bacaan #${reading.seq}, ${reading.ageSec} detik lalu. Angka ini dikirim timbangan, tidak bisa diubah.` : hint}</p>
+      <p className="min-h-5 text-[13px] text-[#b9d3c6]">{reading ? `Bacaan #${reading.seq}, ${reading.ageSec} detik lalu. Angka ini dikirim timbangan, tidak bisa diubah.` : hint}</p>
       {error ? <p className="text-[13px] text-[#f5b4ab]">{error}</p> : null}
     </div>
   );

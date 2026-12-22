@@ -110,7 +110,7 @@ export function Counter({ order, tolerance, store, cashier }: { order: OrderView
                 type="button"
                 onClick={weigh}
                 disabled={!reading || !selected || busy}
-                className="flex h-14 cursor-pointer items-center justify-center gap-2 rounded-pill bg-ink px-6 text-[17px] font-semibold text-paper hover:bg-[#333] disabled:cursor-not-allowed disabled:bg-[#b7b7b3]"
+                className="flex h-14 cursor-pointer items-center justify-center gap-2 rounded-pill bg-ink px-6 text-[17px] font-semibold text-paper hover:bg-leaf disabled:cursor-not-allowed disabled:bg-[#a9b6ae]"
               >
                 {busy ? <Spinner className="h-5 w-5" /> : <Scale aria-hidden="true" className="h-5 w-5" />}
                 {!selected ? "Semua sudah ditimbang" : !reading ? "Tunggu berat stabil" : `Catat ${kg(reading.weightG, 2)} kg`}
@@ -208,7 +208,7 @@ export function Counter({ order, tolerance, store, cashier }: { order: OrderView
           </p>
         </div>
         {active ? (
-          <button type="button" onClick={complete} disabled={!allWeighed || busy} className="flex h-14 cursor-pointer items-center justify-center gap-2 rounded-pill bg-ink text-[16px] font-semibold text-paper hover:bg-[#333] disabled:cursor-not-allowed disabled:bg-[#b7b7b3] print:hidden">
+          <button type="button" onClick={complete} disabled={!allWeighed || busy} className="flex h-14 cursor-pointer items-center justify-center gap-2 rounded-pill bg-ink text-[16px] font-semibold text-paper hover:bg-leaf disabled:cursor-not-allowed disabled:bg-[#a9b6ae] print:hidden">
             {busy ? <Spinner className="h-5 w-5" /> : <Check aria-hidden="true" className="h-5 w-5" />}
             {allWeighed ? "Selesai, pembeli sudah bayar" : `Timbang ${lines.filter((l) => l.finalWeightG === null).length} karung lagi`}
           </button>

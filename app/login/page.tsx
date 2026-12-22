@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
-import { Wordmark } from "@/components/brand/wordmark";
 import Link from "next/link";
+import { Camera, Landmark, MapPin, Scale } from "lucide-react";
+import { Wordmark } from "@/components/brand/wordmark";
 import { LoginForm } from "./login-form";
 import { QuickLogin, type QuickAccountView } from "./quick-login";
 import { prisma } from "@/lib/db";
@@ -27,48 +28,96 @@ async function quickAccounts(): Promise<QuickAccountView[] | null> {
   }
 }
 
+const FEATURES = [
+  { icon: Scale, title: "Ditimbang timbangan pintar", text: "Berat dikirim alat, tidak diketik ulang." },
+  { icon: Camera, title: "Dicek kamera", text: "Jenis material disarankan otomatis." },
+  { icon: Landmark, title: "Tercatat untuk daerah", text: "Rekap siap untuk DLH dan SIPSN." },
+];
+
 export default async function LoginPage({ searchParams }: { searchParams: Promise<{ callbackUrl?: string }> }) {
   const { callbackUrl } = await searchParams;
   const quick = await quickAccounts();
   return (
-    <main className="grid min-h-dvh lg:grid-cols-[1fr_1.1fr]">
-      <div className="flex flex-col px-6 py-8 md:px-12">
-        <Wordmark />
-        <div className="flex flex-1 flex-col justify-center gap-8 py-12">
-          <div className="flex max-w-md flex-col gap-4">
-            <h1 className="h-brand">Setiap kilogram, ditimbang dua kali</h1>
-            <p className="lede">
-              Pasar sampah terpilah dari TPS dan bank sampah. Berat dari timbangan pintar, jenis dicek kamera, dan ditimbang ulang saat Anda ambil.
-            </p>
-            <Link href="/" className="self-start text-[15px] underline underline-offset-4">
-              Lihat peta tanpa masuk
-            </Link>
+    <main className="grid min-h-dvh bg-concrete lg:grid-cols-[1.05fr_1fr]">
+      <div className="flex flex-col px-5 py-7 sm:px-10 lg:px-14">
+        <div className="flex items-center justify-between gap-4">
+          <Wordmark className="text-[19px]" />
+          <Link href="/" className="flex items-center gap-1.5 rounded-pill px-3 py-2 text-[14px] font-medium text-leaf hover:bg-mint">
+            <MapPin aria-hidden="true" className="h-4 w-4" /> Lihat peta tanpa masuk
+          </Link>
+        </div>
+        <div className="flex flex-1 flex-col justify-center gap-8 py-10">
+          <div className="flex max-w-xl flex-col gap-4">
+            <span className="eyebrow self-start">
+              <span aria-hidden="true" className="h-2 w-2 rounded-full bg-leaf" /> Pasar sampah terpilah
+            </span>
+            <h1 className="h-brand">
+              Sampah terpilah, <span className="text-leaf">tercatat sampai tujuan.</span>
+            </h1>
+            <p className="lede">TPS dan bank sampah menjual material terpilah, pembeli memesan dari peta, dan pemerintah daerah melihat tonase yang benar-benar tersalurkan.</p>
           </div>
-          {quick ? (
-            <>
-              <QuickLogin accounts={quick} callbackUrl={callbackUrl} />
-              <div className="flex max-w-xl items-center gap-3 text-[14px] text-graphite">
-                <span className="h-px flex-1 bg-line" aria-hidden="true" />
-                atau dengan email dan kata sandi
-                <span className="h-px flex-1 bg-line" aria-hidden="true" />
-              </div>
-            </>
-          ) : null}
-          <LoginForm callbackUrl={callbackUrl} />
+          {quick ? <QuickLogin accounts={quick} callbackUrl={callbackUrl} /> : null}
+          <details className="card group w-full max-w-xl p-4 sm:p-5" open={!quick}>
+            <summary className="cursor-pointer list-none text-[15px] font-medium text-ink marker:hidden">
+              <span className="flex items-center justify-between gap-3">
+                Masuk dengan email dan kata sandi
+                <span aria-hidden="true" className="text-leaf transition-transform group-open:rotate-45">+</span>
+              </span>
+            </summary>
+            <div className="pt-4">
+              <LoginForm callbackUrl={callbackUrl} />
+            </div>
+          </details>
         </div>
         <p className="text-[13px] text-graphite">Lingkungan laboratorium TKT 3–4. Data uji dan data pilot dipisahkan.</p>
       </div>
-      <div className="relative hidden overflow-hidden bg-concrete lg:block">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/foto/barang/pet-bening-2.webp" alt="" className="absolute inset-0 h-full w-full object-cover" />
-        <div className="absolute inset-x-10 bottom-10 flex max-w-sm flex-col gap-2 rounded-3xl bg-paper/95 p-6">
-          <p className="flex items-center gap-2 text-sm text-graphite">
-            <span aria-hidden="true" className="h-2.5 w-2.5 rounded-full bg-[#2c64cf]" /> Botol plastik bening
-          </p>
-          <p className="num text-3xl font-semibold">9,47 kg</p>
-          <p className="text-[15px] text-graphite">Ditimbang di Bank Sampah Sekar Melati. Saat diambil pengepul, kasir menimbang ulang: 9,42 kg, selisih 0,5%, sesuai.</p>
+
+      <aside className="panel-forest relative hidden overflow-hidden lg:sticky lg:top-0 lg:flex lg:h-dvh lg:flex-col lg:justify-between lg:p-12">
+        <LeafPattern />
+        <div className="relative flex max-w-md flex-col gap-3">
+          <p className="text-[14px] font-medium tracking-wide text-lime uppercase">Setiap kilogram, ditimbang dua kali</p>
+          <p className="text-[30px] leading-tight font-semibold">Dari karung di TPS sampai pabrik daur ulang, beratnya tetap bisa dibuktikan.</p>
         </div>
-      </div>
+
+        <figure className="relative mx-auto my-8 w-full max-w-md">
+          <div className="overflow-hidden rounded-[28px] ring-1 ring-white/15">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/foto/barang/pet-bening-2.webp" alt="Karung botol plastik bening di atas timbangan" className="aspect-[4/3] w-full object-cover" />
+          </div>
+          <figcaption className="absolute -bottom-6 left-6 right-6 flex flex-col gap-1 rounded-2xl bg-paper p-5 text-ink shadow-[0_20px_40px_-20px_rgba(0,0,0,0.5)]">
+            <span className="flex items-center gap-2 text-[13px] text-graphite">
+              <span aria-hidden="true" className="h-2.5 w-2.5 rounded-full bg-[#2c64cf]" /> Botol plastik bening, Bank Sampah Sekar Melati
+            </span>
+            <span className="flex items-baseline justify-between gap-3">
+              <span className="num text-[28px] font-semibold">9,47 kg</span>
+              <span className="rounded-pill bg-mint px-2.5 py-0.5 text-[13px] font-medium text-leaf">Ditimbang ulang 9,42 kg · sesuai</span>
+            </span>
+          </figcaption>
+        </figure>
+
+        <ul className="relative mt-6 grid grid-cols-3 gap-3">
+          {FEATURES.map((f) => (
+            <li key={f.title} className="flex flex-col gap-2 rounded-2xl bg-white/8 p-4 ring-1 ring-white/10">
+              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-lime text-forest">
+                <f.icon aria-hidden="true" className="h-[18px] w-[18px]" />
+              </span>
+              <span className="text-[14px] leading-snug font-medium">{f.title}</span>
+              <span className="text-[12px] leading-snug text-[#b9d3c6]">{f.text}</span>
+            </li>
+          ))}
+        </ul>
+      </aside>
     </main>
+  );
+}
+
+/** Daun-daun samar sebagai hiasan latar panel hijau. */
+function LeafPattern() {
+  return (
+    <svg aria-hidden="true" className="pointer-events-none absolute -top-10 -right-16 h-[420px] w-[420px] opacity-[0.12]" viewBox="0 0 200 200" fill="none">
+      <path d="M30 170C30 90 80 40 170 30c-4 88-56 142-140 140Z" fill="#e3ef26" />
+      <path d="M40 160c26-36 58-66 100-90" stroke="#0c342c" strokeWidth="4" strokeLinecap="round" />
+      <path d="M78 122c-2-16 0-30 6-44M104 98c10-6 22-10 36-12" stroke="#0c342c" strokeWidth="3" strokeLinecap="round" />
+    </svg>
   );
 }

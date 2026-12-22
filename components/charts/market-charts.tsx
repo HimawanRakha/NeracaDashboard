@@ -8,9 +8,9 @@ import { hours, kg, rpShort, rupiah } from "@/lib/format";
 import { cn } from "@/lib/cn";
 import type { BuyerRow, DeltaBin, PriceSeries, WeekPoint } from "@/lib/market/stats";
 
-const GRID = "#ececea";
-const AXIS = "#d6d6d2";
-const TICK = { fill: "#5e5e5a", fontSize: 12 };
+const GRID = "var(--color-grid)";
+const AXIS = "var(--color-axis)";
+const TICK = { fill: "#4a5b53", fontSize: 12 };
 const OK = "var(--color-ok)";
 const OFF = "var(--color-bad)";
 const NEUTRAL = "#d3d3ce";
@@ -34,7 +34,7 @@ function Swatch({ color, className }: { color: string; className?: string }) {
 
 function TipBox({ title, rows, foot }: { title: string; rows: { color?: string; label: string; value: string }[]; foot?: string }) {
   return (
-    <div className="min-w-[180px] rounded-xl bg-paper px-3.5 py-2.5 text-[13px] shadow-[0_2px_10px_rgba(24,24,24,0.12)] ring-1 ring-line">
+    <div className="min-w-[180px] rounded-xl bg-paper px-3.5 py-2.5 text-[13px] shadow-[0_2px_10px_rgba(12,52,44,0.12)] ring-1 ring-line">
       <p className="pb-1 font-medium">{title}</p>
       {rows.map((r) => (
         <p key={r.label} className="flex items-center gap-2">
@@ -71,7 +71,7 @@ function TipLayer({ children, className }: { children: React.ReactNode; classNam
       {children}
       {tip ? (
         <div className="pointer-events-none absolute z-20" style={{ left: tip.flip ? undefined : tip.x + 14, right: tip.flip ? (ref.current?.clientWidth ?? 0) - tip.x + 14 : undefined, top: tip.y + 14 }}>
-          <div className="rounded-xl bg-paper px-3.5 py-2.5 text-[13px] whitespace-nowrap shadow-[0_2px_10px_rgba(24,24,24,0.12)] ring-1 ring-line">
+          <div className="rounded-xl bg-paper px-3.5 py-2.5 text-[13px] whitespace-nowrap shadow-[0_2px_10px_rgba(12,52,44,0.12)] ring-1 ring-line">
             <p className="font-medium">{tip.lines[0]}</p>
             {tip.lines.slice(1).map((l) => (
               <p key={l} className="text-graphite">
@@ -185,10 +185,10 @@ export function SoldChart({ weekly }: { weekly: WeekPoint[] }) {
                 width={56}
                 tick={TICK}
                 tickFormatter={(v: number) => (measure === "kg" ? Math.round(v / 1000).toLocaleString("id-ID") : rpShort(v).replace("Rp", ""))}
-                label={{ value: measure === "kg" ? "kg" : "Rp", position: "insideTopLeft", offset: 0, dy: -14, fill: "#5e5e5a", fontSize: 12 }}
+                label={{ value: measure === "kg" ? "kg" : "Rp", position: "insideTopLeft", offset: 0, dy: -14, fill: "#4a5b53", fontSize: 12 }}
               />
               <Tooltip
-                cursor={{ fill: "rgba(24,24,24,0.05)" }}
+                cursor={{ fill: "rgba(12,52,44,0.05)" }}
                 content={({ active, payload }) => {
                   if (!active || !payload?.length) return null;
                   const p = payload[0].payload as (typeof data)[number] & Record<string, number>;
@@ -411,9 +411,9 @@ export function DeltaHistogram({ bins }: { bins: DeltaBin[] }) {
             <BarChart data={data} barCategoryGap="12%" margin={{ top: 16, right: 4, bottom: 0, left: 0 }}>
               <CartesianGrid vertical={false} stroke={GRID} />
               <XAxis dataKey="label" tickLine={false} axisLine={{ stroke: AXIS }} tick={TICK} interval={0} />
-              <YAxis tickLine={false} axisLine={false} width={40} tick={TICK} allowDecimals={false} label={{ value: "karung", position: "insideTopLeft", offset: 0, dy: -14, fill: "#5e5e5a", fontSize: 12 }} />
+              <YAxis tickLine={false} axisLine={false} width={40} tick={TICK} allowDecimals={false} label={{ value: "karung", position: "insideTopLeft", offset: 0, dy: -14, fill: "#4a5b53", fontSize: 12 }} />
               <Tooltip
-                cursor={{ fill: "rgba(24,24,24,0.05)" }}
+                cursor={{ fill: "rgba(12,52,44,0.05)" }}
                 content={({ active, payload }) => {
                   if (!active || !payload?.length) return null;
                   const p = payload[0].payload as (typeof data)[number];
@@ -573,7 +573,7 @@ export function CameraBars({ rows }: { rows: { code: string; agree: number; oper
       <div className="flex flex-wrap items-center justify-between gap-3">
         <ul className="flex flex-wrap gap-x-5 gap-y-2 text-[13px]" aria-label="Keterangan warna">
           <li className="flex items-center gap-2">
-            <Swatch color="#181818" />
+            <Swatch color="#0c342c" />
             <Camera aria-hidden="true" className="h-4 w-4" /> Kamera yakin dan cocok
           </li>
           <li className="flex items-center gap-2">

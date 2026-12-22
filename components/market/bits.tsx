@@ -53,7 +53,7 @@ export function Photo({ src, alt, className, sizes }: { src: string | null; alt:
 export function ListingCard({ item, showStore = true }: { item: Listing; showStore?: boolean }) {
   const m = material(item.category);
   return (
-    <Link href={`/barang/${item.qr}`} className="group flex flex-col overflow-hidden rounded-2xl bg-paper ring-1 ring-line transition-shadow hover:shadow-[0_6px_24px_rgba(24,24,24,0.10)] focus-visible:ring-2 focus-visible:ring-ink">
+    <Link href={`/barang/${item.qr}`} className="group flex flex-col overflow-hidden rounded-2xl bg-paper ring-1 ring-line transition-shadow hover:shadow-[0_6px_24px_rgba(12,52,44,0.10)] focus-visible:ring-2 focus-visible:ring-ink">
       <div className="relative aspect-[4/3] overflow-hidden">
         <Photo src={item.photo} alt={`${m.label} ${kg(item.weightG, 1)} kg`} className="h-full w-full transition-transform duration-300 group-hover:scale-[1.03] motion-reduce:transition-none" />
         <span className="num absolute bottom-2 left-2 rounded-pill bg-ink/90 px-2.5 py-1 text-[13px] font-semibold text-paper">{kg(item.weightG, 1)} kg</span>

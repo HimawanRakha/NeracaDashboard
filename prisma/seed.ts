@@ -96,7 +96,7 @@ const USERS: { email: string; name: string; role: Role; unit?: string }[] = [
   { email: "admin@neraca.lab", name: "Admin NERACA", role: "ADMIN" },
   { email: "peninjau@neraca.lab", name: "Peninjau NERACA", role: "REVIEWER" },
   { email: "produsen@neraca.lab", name: "Produsen Minuman (pengklaim)", role: "CLAIMANT" },
-  { email: "dlh@neraca.lab", name: "DLH Kabupaten (pengklaim)", role: "CLAIMANT" },
+  { email: "dlh@neraca.lab", name: "DLH Kabupaten Sidoarjo", role: "GOVERNMENT" },
   { email: "penguji@neraca.lab", name: "Penguji NERACA", role: "TESTER", unit: "BS-SDA-01" },
   { email: "bs1@neraca.lab", name: "Operator Sekar Melati", role: "OPERATOR", unit: "BS-SDA-01" },
   { email: "bs2@neraca.lab", name: "Operator Gemah Ripah", role: "OPERATOR", unit: "BS-SDA-02" },

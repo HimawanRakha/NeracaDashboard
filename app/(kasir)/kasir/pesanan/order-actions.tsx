@@ -52,7 +52,7 @@ export function AcceptReject({ code }: { code: string }) {
         <button type="button" onClick={() => setRejecting(true)} className="flex h-12 cursor-pointer items-center gap-2 rounded-pill px-5 text-[15px] ring-1 ring-line hover:bg-concrete">
           <X aria-hidden="true" className="h-4 w-4" /> Tolak
         </button>
-        <button type="button" disabled={pending} onClick={() => act(() => acceptOrderAction(code))} className="flex h-12 cursor-pointer items-center gap-2 rounded-pill bg-ink px-6 text-[15px] font-semibold text-paper hover:bg-[#333] disabled:opacity-60">
+        <button type="button" disabled={pending} onClick={() => act(() => acceptOrderAction(code))} className="flex h-12 cursor-pointer items-center gap-2 rounded-pill bg-ink px-6 text-[15px] font-semibold text-paper hover:bg-leaf disabled:opacity-60">
           {pending ? <Spinner /> : <Check aria-hidden="true" className="h-4 w-4" />} Terima, siapkan barang
         </button>
       </div>

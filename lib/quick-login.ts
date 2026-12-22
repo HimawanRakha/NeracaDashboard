@@ -3,14 +3,18 @@
  * Aktif otomatis saat `npm run dev`; di produksi hanya bila QUICK_LOGIN=true. QUICK_LOGIN=false mematikannya di mana pun.
  * Hanya akun di daftar ini yang dapat dimasuki lewat jalur ini.
  */
-export type QuickIcon = "admin" | "bank" | "tps" | "collector" | "recycler";
+export type QuickIcon = "admin" | "bank" | "tps" | "collector" | "recycler" | "gov";
 
-export const QUICK_ACCOUNTS: { email: string; title: string; icon: QuickIcon; group: "Pembeli" | "Penjual" | "Pengelola" }[] = [
-  { email: "pengepul@neraca.lab", title: "Pembeli pengepul", icon: "collector", group: "Pembeli" },
-  { email: "recycler@neraca.lab", title: "Pembeli recycler", icon: "recycler", group: "Pembeli" },
-  { email: "tps@neraca.lab", title: "Kasir TPS3R", icon: "tps", group: "Penjual" },
-  { email: "bs1@neraca.lab", title: "Kasir bank sampah", icon: "bank", group: "Penjual" },
-  { email: "admin@neraca.lab", title: "Admin", icon: "admin", group: "Pengelola" },
+/** Tiga pintu peran utama (TPS, Pembeli, Pemerintah) ditambah admin teknis. */
+export type QuickGroup = "TPS" | "Pembeli" | "Pemerintah" | "Pengelola";
+
+export const QUICK_ACCOUNTS: { email: string; title: string; icon: QuickIcon; group: QuickGroup }[] = [
+  { email: "tps@neraca.lab", title: "Kasir TPS3R", icon: "tps", group: "TPS" },
+  { email: "bs1@neraca.lab", title: "Kasir bank sampah", icon: "bank", group: "TPS" },
+  { email: "pengepul@neraca.lab", title: "Pengepul", icon: "collector", group: "Pembeli" },
+  { email: "recycler@neraca.lab", title: "Recycler", icon: "recycler", group: "Pembeli" },
+  { email: "dlh@neraca.lab", title: "DLH kabupaten", icon: "gov", group: "Pemerintah" },
+  { email: "admin@neraca.lab", title: "Admin sistem", icon: "admin", group: "Pengelola" },
 ];
 
 export function quickLoginEnabled(): boolean {
