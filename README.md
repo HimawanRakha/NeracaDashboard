@@ -20,12 +20,13 @@ Peta, Belanja, halaman toko, dan halaman barang terbuka tanpa masuk. Keranjang d
 ### Alur jual beli
 
 1. Kasir menaruh satu karung (3–19,5 kg) di timbangan. Berat stabil muncul sendiri di layar kasir.
-2. Kasir memotret karung. Kamera menyarankan jenis; bila yakin (≥ 70%), jenis terpilih otomatis. Harga per kg terisi dari jenis dan kualitas, dan bisa diubah.
-3. "Masukkan ke toko": barang tampil di peta dan Belanja dengan tanda Ditimbang, dan Dicek kamera atau Dipilih operator.
-4. Pembeli memesan dari keranjang; satu pesanan per toko. Barang langsung terkunci.
-5. TPS menerima pesanan dan pembeli mendapat kode ambil 6 angka.
-6. Di kasir, operator mengetik kode ambil lalu menimbang ulang tiap karung. Selisih terhadap berat di toko diberi tanda Sesuai atau Berbeda sesuai toleransi jenisnya. Harga akhir mengikuti berat ini.
-7. Pembeli membayar di tempat; kasir menekan Selesai dan bisa mencetak struk. Timbang ulang ini dicatat sebagai serah terima di paspor material.
+2. Foto & aduk: HP kamera di dudukan memotret 5 kali. Setelah tiap foto petugas mengaduk atau membalik material; foto berikutnya diambil saat timbangan stabil lagi (minimal 3 detik). Foto buram atau gelap diulang otomatis. Bila 3 foto pertama sepakat dan yakin, pengambilan berhenti lebih awal; bila 5 foto tidak sepakat, ditambah sampai 7.
+3. Periksa: kamera mengusulkan jenis dari gabungan foto (mis. 4 dari 5 foto sepakat). Petugas menekan "Sesuai" atau mengganti jenis/grade dengan alasan cepat. Harga per kg terisi dari jenis dan grade, dan bisa diubah.
+4. Simpan: barang tampil di peta dan Belanja dengan tanda Ditimbang, dan Dicek kamera atau Dipilih operator.
+5. Pembeli memesan dari keranjang; satu pesanan per toko. Barang langsung terkunci.
+6. TPS menerima pesanan dan pembeli mendapat kode ambil 6 angka.
+7. Di kasir, operator mengetik kode ambil lalu menimbang ulang tiap karung. Selisih terhadap berat di toko diberi tanda Sesuai atau Berbeda sesuai toleransi jenisnya. Harga akhir mengikuti berat ini.
+8. Pembeli membayar di tempat; kasir menekan Selesai dan bisa mencetak struk. Timbang ulang ini dicatat sebagai serah terima di paspor material.
 
 Dibangun untuk pembuktian TKT 3–4 bersama ROBRIES sebagai pemilik masalah. Antarmuka berbahasa Indonesia; waktu disimpan UTC dan ditampilkan dalam WIB.
 
@@ -116,6 +117,12 @@ Atau kirim bacaan baru terus-menerus tiap 8 detik:
 npm run sim -- --station BS-01 --scenario live
 ```
 
+Untuk alur foto & aduk, kirim satu karung yang "stabil lagi" tiap 5 detik (meniru firmware setelah material diaduk):
+
+```powershell
+npm run sim -- --station TPS-01 --scenario aduk --weight 7350
+```
+
 Stasiun lain: `BS-02` … `BS-06`, `TPS-01` … `TPS-05`. Stasiun simulator untuk data uji: `SIM-BS1` … `SIM-RC2`. Skenario lain (`offline`, `duplicate`, `out-of-range`, `stable`, `accuracy`, `manual`) tercantum di kepala `tools/simulator.ts`.
 
 ## Menjalankan dengan Docker
@@ -193,6 +200,18 @@ Hasil tersimpan sebagai `TestRun` + `TestRecord` dan dapat diekspor CSV dari hal
 1. Jalankan `notebooks/train_cv.ipynb` di Google Colab (GPU T4). Foto diambil dari Google Drive per kelas dan per sesi, lalu dibagi 70/15/15 per sesi.
 2. Salin `cv-v1.onnx` dan `labels.json` ke `models/`, lalu jalankan ulang server.
 3. Unggah isi `uji_cv.zip` ke uji CV_EVAL untuk tabel L1.4.
+
+### HP sebagai kamera timbangan
+
+Di layar kasir ada QR menuju `/kamera?station=…`. Pindai dengan HP petugas, masuk dengan akun operator yang sama, lalu tekan "Kamera siap". HP menanyakan server tiap detik dan memotret sendiri saat timbangan stabil. Kamera langsung di peramban HP hanya jalan lewat https, jadi untuk uji di jaringan lokal jalankan:
+
+```powershell
+npm run dev:https
+```
+
+lalu buka kasir lewat `https://<IP-laptop>:3000/kasir` (bukan localhost) supaya QR-nya bisa dibuka HP. Tanpa https, HP tetap bisa memotret lewat tombol, dan kasir bisa mengunggah foto dari perangkatnya sendiri.
+
+Setiap sesi menyimpan semua foto beserta keputusan akhir petugas. Unduh sebagai data latih (admin/penguji): `GET /api/v1/capture-sessions/export` (CSV: path foto, jenis, grade, tebakan kamera, dikoreksi atau tidak, alasan). Label model boleh berbentuk `PET_BENING` atau `PET_BENING:B`; bila model sudah menilai grade, usulan grade ikut muncul.
 
 Tanpa model, aplikasi tetap berjalan: kasir memilih jenis sendiri, barang bertanda "Dipilih operator", dan pHash (V3) tetap dihitung sehingga foto kembar tetap diperingatkan. Rincian ada di `models/README.md`.
 

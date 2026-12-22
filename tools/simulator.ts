@@ -5,6 +5,7 @@
  *   npm run sim -- --station BS-01                              # 10 bacaan normal tiap 5 detik
  *   npm run sim -- --station BS-01 --scenario weigh --weight 4250   # satu bacaan stabil 4,25 kg
  *   npm run sim -- --station BS-01 --scenario live              # kirim bacaan stabil baru tiap 8 detik (untuk demo aplikasi operator)
+ *   npm run sim -- --station TPS-01 --scenario aduk --weight 7350   # foto & aduk: satu karung, stabil lagi tiap 5 detik setelah diaduk
  *   npm run sim -- --station SIM-BS1 --scenario offline --count 10  # putus koneksi lalu kirim ulang antrean
  *   npm run sim -- --station SIM-BS1 --scenario duplicate       # nomor urut ganda
  *   npm run sim -- --station SIM-BS1 --scenario out-of-range    # berat negatif dan di atas kapasitas
@@ -135,6 +136,19 @@ async function main() {
         await sendOne(reading(args.weight ? Number(args.weight) : rand(min, max)));
         await sleep(Number(args.interval || 8) * 1000);
       }
+    }
+    case "aduk": {
+      // Satu karung di wadah lalu diaduk berkali-kali: tiap selesai diaduk angka stabil lagi (selisih kecil),
+      // persis seperti firmware yang mengirim ulang bacaan setelah timbangan bergoyang.
+      const base = Number(args.weight || rand(min, max));
+      const times = Number(args.count || 7);
+      const every = Number(args.interval || 5);
+      console.log(`Karung ${kg(base)}, ${times} kali stabil (tiap ${every} detik). Ctrl+C untuk berhenti.`);
+      for (let i = 0; i < times; i++) {
+        await sendOne(reading(base + (i === 0 ? 0 : rand(-15, 15))));
+        if (i < times - 1) await sleep(every * 1000);
+      }
+      break;
     }
     case "offline": {
       // Dua bacaan terkirim normal, lalu koneksi putus: bacaan disimpan di antrean (LittleFS),

@@ -46,6 +46,9 @@ export type CreateListingInput = {
   grade: Grade;
   priceRpPerKg: number;
   flowStartedAt: Date;
+  depositorId?: string | null;
+  /** Usulan gabungan dari sesi foto & aduk (menimpa usulan foto tunggal). */
+  cvSuggested?: string | null;
   at?: Date;
   skipFreshness?: boolean;
 };
