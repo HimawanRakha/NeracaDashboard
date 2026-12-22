@@ -25,6 +25,7 @@ enum Role {
   ADMIN
   TESTER
   BUYER // pengepul atau recycler yang membeli di pasar
+  GOVERNMENT // pemerintah daerah (DLH): memantau capaian, rekap SIPSN, klaim capaian daerah
 }
 
 enum Grade {

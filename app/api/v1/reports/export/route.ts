@@ -14,7 +14,7 @@ const schema = z.object({
 });
 
 /** Rekap per unit per periode dalam CSV atau JSON. Operator hanya unitnya sendiri. */
-export const GET = route(["ADMIN", "OPERATOR"], async (req, { user }) => {
+export const GET = route(["ADMIN", "OPERATOR", "GOVERNMENT"], async (req, { user }) => {
   const q = parseQuery(req, schema);
   if (user.role === "OPERATOR") {
     if (q.unitId && q.unitId !== user.unitId) throw Errors.forbidden();

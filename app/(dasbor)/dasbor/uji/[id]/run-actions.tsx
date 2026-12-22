@@ -82,7 +82,7 @@ export function AccuracyPanel({ runId, stationId, loadsG, repetitions, counts }:
             return (
               <button key={l} type="button" role="radio" aria-checked={ref === l} onClick={() => setRef(l)} className={cn("flex cursor-pointer flex-col items-start rounded-2xl px-4 py-3 text-left ring-1 ring-inset", ref === l ? "bg-ink text-paper ring-ink" : "ring-line hover:ring-ink")}>
                 <span className="num text-lg font-semibold">{l / 1000} kg</span>
-                <span className={cn("text-[12px]", ref === l ? "text-[#cfcfca]" : "text-graphite")}>
+                <span className={cn("text-[12px]", ref === l ? "text-[#b9d3c6]" : "text-graphite")}>
                   {n}/{repetitions} ulangan
                 </span>
               </button>

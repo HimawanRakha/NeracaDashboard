@@ -6,8 +6,8 @@ type Variant = "primary" | "secondary" | "ghost" | "danger" | "light";
 type Size = "sm" | "md" | "lg" | "xl";
 
 const VARIANT: Record<Variant, string> = {
-  primary: "bg-ink text-paper hover:bg-[#333] disabled:bg-[#9a9a96]",
-  secondary: "bg-paper text-ink ring-1 ring-inset ring-ink hover:bg-concrete disabled:text-mute disabled:ring-line",
+  primary: "bg-leaf text-paper shadow-[0_6px_16px_-8px_rgba(7,102,83,0.7)] hover:bg-forest disabled:bg-[#a9b6ae] disabled:shadow-none",
+  secondary: "bg-paper text-ink ring-1 ring-inset ring-[#b9cbbf] hover:bg-mint-2 hover:ring-leaf disabled:text-mute disabled:ring-line",
   ghost: "bg-transparent text-ink hover:bg-concrete disabled:text-mute",
   danger: "bg-bad text-paper hover:bg-[#8f1c13] disabled:bg-[#d8a6a1]",
   light: "bg-paper text-ink hover:bg-concrete disabled:text-mute",

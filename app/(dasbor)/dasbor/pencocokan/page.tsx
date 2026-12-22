@@ -46,7 +46,7 @@ export default async function Pencocokan({ searchParams }: { searchParams: Promi
                     <Terrazzo seed={l.qrCode} category={l.categoryCode} className="h-11 w-11 shrink-0" />
                     <span className="flex min-w-0 flex-1 flex-col">
                       <span className="font-medium">{l.qrCode}</span>
-                      <span className={cn("truncate text-[13px]", l.qrCode === selectedQr ? "text-[#cfcfca]" : "text-graphite")}>
+                      <span className={cn("truncate text-[13px]", l.qrCode === selectedQr ? "text-[#b9d3c6]" : "text-graphite")}>
                         {catName.get(l.categoryCode)}, grade {l.grade}, {l.unitName}
                       </span>
                     </span>

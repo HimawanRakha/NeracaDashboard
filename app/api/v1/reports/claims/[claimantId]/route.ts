@@ -7,9 +7,9 @@ import { Errors } from "@/lib/errors";
 export const runtime = "nodejs";
 
 /** Laporan ketertelusuran klaim: batch, asal, riwayat serah terima, nomor klaim (CSV atau JSON). */
-export const GET = route<{ claimantId: string }>(["CLAIMANT", "ADMIN"], async (req, { params, user }) => {
+export const GET = route<{ claimantId: string }>(["CLAIMANT", "ADMIN", "GOVERNMENT"], async (req, { params, user }) => {
   const claimantId = params.claimantId === "me" ? user.id : params.claimantId;
-  if (user.role === "CLAIMANT" && claimantId !== user.id) throw Errors.forbidden();
+  if (user.role !== "ADMIN" && claimantId !== user.id) throw Errors.forbidden();
   const { format } = parseQuery(req, z.object({ format: z.enum(["csv", "json"]).default("json") }));
   const rows = await claimReport(claimantId);
   const stamp = new Date().toISOString().slice(0, 10);

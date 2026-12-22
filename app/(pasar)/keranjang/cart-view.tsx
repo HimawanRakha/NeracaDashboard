@@ -108,14 +108,14 @@ export function CartView({ items }: { items: Item[] }) {
       </div>
 
       <aside className="sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] flex flex-col gap-3 rounded-3xl bg-ink p-5 text-paper lg:top-24 lg:bottom-auto">
-        <p className="text-[14px] text-[#cfcfca]">
+        <p className="text-[14px] text-[#b9d3c6]">
           {chosen.length} barang dari {stores} toko, <span className="num">{kg(weight, 1)} kg</span>
         </p>
         <p className="flex items-baseline justify-between gap-2">
           <span className="text-[15px]">Perkiraan total</span>
           <span className="num text-[26px] font-semibold">{rupiah(total)}</span>
         </p>
-        <p className="text-[13px] text-[#cfcfca]">Dibayar di TPS saat barang diambil, sesuai berat timbangan kasir.</p>
+        <p className="text-[13px] text-[#b9d3c6]">Dibayar di TPS saat barang diambil, sesuai berat timbangan kasir.</p>
         <button
           type="button"
           disabled={!chosen.length}

@@ -41,7 +41,7 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
       {o.status === "DISIAPKAN" ? (
         <section aria-labelledby="kode" className="flex flex-col gap-4 rounded-3xl bg-ink p-6 text-paper md:flex-row md:items-center md:justify-between">
           <div className="flex flex-col gap-1">
-            <h2 id="kode" className="text-[15px] text-[#cfcfca]">
+            <h2 id="kode" className="text-[15px] text-[#b9d3c6]">
               Tunjukkan kode ini di kasir
             </h2>
             <p className="num text-[48px] leading-none font-semibold tracking-[0.12em]">

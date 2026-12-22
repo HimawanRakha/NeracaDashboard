@@ -182,7 +182,7 @@ export function TimbangPos({ storeName, initial }: { storeName: string; initial:
                         <span aria-hidden="true" className="h-3 w-3 shrink-0 rounded-full" style={{ background: m.color }} />
                         {m.label}
                       </span>
-                      <span className={cn("line-clamp-1 text-[12px]", on ? "text-[#cfcfca]" : "text-graphite")}>{m.examples}</span>
+                      <span className={cn("line-clamp-1 text-[12px]", on ? "text-[#b9d3c6]" : "text-graphite")}>{m.examples}</span>
                       {suggested ? (
                         <span className={cn("absolute top-1.5 right-1.5 flex items-center gap-1 rounded-pill px-1.5 py-0.5 text-[11px]", on ? "bg-paper/15" : "bg-paper")}>
                           <Camera aria-hidden="true" className="h-3 w-3" /> {Math.round((cam?.p ?? 0) * 100)}%
@@ -271,7 +271,7 @@ export function TimbangPos({ storeName, initial }: { storeName: string; initial:
             type="button"
             onClick={submit}
             disabled={Boolean(missing) || saving}
-            className="flex h-14 cursor-pointer items-center justify-center gap-2 rounded-pill bg-ink px-8 text-[17px] font-semibold text-paper hover:bg-[#333] disabled:cursor-not-allowed disabled:bg-[#b7b7b3] md:min-w-[300px]"
+            className="flex h-14 cursor-pointer items-center justify-center gap-2 rounded-pill bg-ink px-8 text-[17px] font-semibold text-paper hover:bg-leaf disabled:cursor-not-allowed disabled:bg-[#a9b6ae] md:min-w-[300px]"
           >
             {saving ? <Spinner className="h-5 w-5" /> : <Check aria-hidden="true" className="h-5 w-5" />}
             {missing ?? "Masukkan ke toko"}

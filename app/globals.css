@@ -1,21 +1,30 @@
 @import "tailwindcss";
 
 /*
- * NERACA — mengikuti bahasa visual ROBRIES:
- * putih bersih, hitam #181818, Rubik, judul tebal kapital, tombol pil hitam.
- * Satu-satunya hiasan adalah serpihan "terrazzo" dari lembaran plastik daur ulang,
- * dipakai sebagai sidik visual tiap batch/lot.
+ * NERACA — tema "hijau daur ulang".
+ * Teks dan panel gelap memakai hijau hutan (forest), aksi utama hijau daun (leaf),
+ * aksen lumut (lime) untuk sorotan, dan latar sage muda. Rubik, sudut membulat, tombol pil.
+ * Serpihan "terrazzo" dari lembaran plastik daur ulang tetap jadi sidik visual tiap batch/lot.
  */
 @theme {
   --font-sans: var(--font-rubik), "Rubik", ui-sans-serif, system-ui, sans-serif;
 
-  --color-ink: #181818;
+  /* Merek */
+  --color-forest: #0c342c; /* hijau hutan: teks, panel gelap */
+  --color-forest-2: #06231d; /* paling gelap: hover panel */
+  --color-leaf: #076653; /* aksi utama */
+  --color-leaf-2: #0a7c65; /* hover aksi utama */
+  --color-lime: #e3ef26; /* aksen lumut: sorotan, selalu di atas hijau tua atau berteks forest */
+  --color-mint: #e2fbce; /* latar sorotan lembut */
+  --color-mint-2: #f2fde8;
+
+  --color-ink: #0c342c;
   --color-paper: #ffffff;
-  --color-concrete: #f3f3f1;
-  --color-concrete-2: #e9e9e6;
-  --color-line: #e3e3e0;
-  --color-graphite: #5e5e5a;
-  --color-mute: #8a8a85;
+  --color-concrete: #f1f5ee;
+  --color-concrete-2: #e4ebdf;
+  --color-line: #dde5d8;
+  --color-graphite: #4a5b53;
+  --color-mute: #7d8c84;
 
   /* Serpihan lembaran daur ulang */
   --color-flake-red: #d9402f;
@@ -26,18 +35,20 @@
   --color-flake-pink: #ee8aa0;
 
   /* Status */
-  --color-ok: #1f7a4a;
-  --color-ok-bg: #e4f2ea;
+  --color-ok: #0b6b4f;
+  --color-ok-bg: #e2f5e8;
   --color-warn: #7a5200;
   --color-warn-bg: #fff0c2;
   --color-bad: #b42318;
   --color-bad-bg: #fde7e4;
-  --color-idle: #4a4a46;
-  --color-idle-bg: #ededea;
+  --color-idle: #4a5b53;
+  --color-idle-bg: #e9eee6;
 
-  /* Grafik (tervalidasi: CVD, kontras ≥ 3:1 pada putih) */
-  --color-series-in: #2c64cf;
-  --color-series-out: #d9402f;
+  /* Grafik: dua seri dibedakan terang-gelapnya (hijau sedang vs hijau hutan), kontras ≥ 3:1 pada putih */
+  --color-series-in: #2f9e74;
+  --color-series-out: #0c342c;
+  --color-grid: #e7ede3;
+  --color-axis: #cfd9ca;
 
   --radius-pill: 9999px;
   --tracking-brand: -0.4px;
@@ -55,25 +66,44 @@
     font-feature-settings: "tnum" 1;
   }
   :focus-visible {
-    outline: 2px solid var(--color-flake-blue);
+    outline: 2px solid var(--color-leaf);
     outline-offset: 2px;
   }
   ::selection {
-    background: var(--color-flake-yellow);
-    color: var(--color-ink);
+    background: var(--color-lime);
+    color: var(--color-forest);
   }
 }
 
 @layer components {
-  /* Judul halaman bergaya ROBRIES: tebal, kapital, rapat. */
+  /* Judul halaman: tebal, rapat, huruf kalimat agar terasa ramah. */
   .h-brand {
-    @apply text-[28px] leading-[1.05] font-semibold uppercase md:text-[36px];
-    letter-spacing: -0.4px;
+    @apply text-[28px] leading-[1.1] font-semibold md:text-[38px];
+    letter-spacing: -0.8px;
     text-wrap: balance;
   }
   .lede {
-    @apply text-[17px] leading-relaxed font-light text-ink md:text-lg;
+    @apply text-[17px] leading-relaxed font-light text-graphite md:text-lg;
     max-width: 62ch;
+  }
+  /* Kartu lembut: latar putih, garis tipis, bayangan hijau samar. */
+  .card {
+    @apply rounded-3xl bg-paper ring-1 ring-line;
+    box-shadow:
+      0 1px 2px rgba(12, 52, 44, 0.04),
+      0 10px 30px -12px rgba(12, 52, 44, 0.12);
+  }
+  /* Panel gelap merek: hijau hutan dengan semburat daun. */
+  .panel-forest {
+    background:
+      radial-gradient(120% 90% at 100% 0%, rgba(47, 158, 116, 0.35), transparent 60%),
+      radial-gradient(80% 60% at 0% 100%, rgba(227, 239, 38, 0.12), transparent 60%),
+      var(--color-forest);
+    color: var(--color-paper);
+  }
+  /* Label kecil di atas judul. */
+  .eyebrow {
+    @apply inline-flex items-center gap-2 rounded-pill bg-mint px-3 py-1 text-[13px] font-medium text-leaf;
   }
   .h-section {
     @apply text-lg font-semibold;
@@ -121,7 +151,7 @@
 /* ── Peta pasar (Leaflet + OpenStreetMap) ───────────────────────────── */
 /* Ubin OSM sedikit diredam agar penanda stok menjadi yang paling terlihat. */
 .nrc-map .leaflet-tile-pane {
-  filter: grayscale(0.6) contrast(0.92) brightness(1.05);
+  filter: grayscale(0.55) sepia(0.12) hue-rotate(50deg) contrast(0.92) brightness(1.05);
 }
 .nrc-map .leaflet-container {
   font-family: var(--font-sans);
@@ -150,7 +180,7 @@
   font: 600 13px/1 var(--font-sans);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
-  box-shadow: 0 2px 8px rgba(24, 24, 24, 0.28);
+  box-shadow: 0 2px 8px rgba(12, 52, 44, 0.32);
   cursor: pointer;
   transition: transform 120ms ease-out;
 }
@@ -178,14 +208,14 @@
   min-width: 3px;
 }
 .nrc-pin[data-selected="true"] {
-  background: var(--color-paper);
-  color: var(--color-ink);
-  box-shadow: 0 0 0 2px var(--color-ink), 0 6px 18px rgba(24, 24, 24, 0.3);
+  background: var(--color-lime);
+  color: var(--color-forest);
+  box-shadow: 0 0 0 2px var(--color-forest), 0 6px 18px rgba(12, 52, 44, 0.3);
   transform: translate(-50%, calc(-100% - 8px)) scale(1.12);
   z-index: 10;
 }
 .nrc-pin[data-empty="true"] {
-  background: #9a9a96;
+  background: #93a39a;
   font-weight: 500;
 }
 .nrc-origin {
@@ -194,8 +224,8 @@
   width: 18px;
   height: 18px;
   border-radius: 50%;
-  background: var(--color-flake-blue);
-  box-shadow: 0 0 0 4px rgba(44, 100, 207, 0.25), 0 0 0 2px #fff inset;
+  background: var(--color-leaf);
+  box-shadow: 0 0 0 4px rgba(7, 102, 83, 0.25), 0 0 0 2px #fff inset;
 }
 @media (prefers-reduced-motion: reduce) {
   .nrc-pin {

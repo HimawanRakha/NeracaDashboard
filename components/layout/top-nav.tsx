@@ -15,7 +15,7 @@ export function TopNav({ items, userName, roleLabel, unitName, logout, extra }: 
   const [open, setOpen] = useState(false);
   const isActive = (href: string) => (href === "/dasbor" ? pathname === href : pathname === href || pathname.startsWith(href + "/"));
   return (
-    <header className="sticky top-0 z-40 border-b border-line bg-paper/95 backdrop-blur no-print">
+    <header className="sticky top-0 z-40 border-b border-line bg-paper/90 backdrop-blur-md no-print">
       <div className="mx-auto flex h-[72px] max-w-[1320px] items-center gap-8 px-5 md:px-8">
         <Link href="/" className="shrink-0" aria-label="Beranda NERACA">
           <Wordmark className="text-[19px]" />
@@ -27,7 +27,7 @@ export function TopNav({ items, userName, roleLabel, unitName, logout, extra }: 
                 <Link
                   href={it.href}
                   aria-current={isActive(it.href) ? "page" : undefined}
-                  className={cn("relative py-2 text-[15px] whitespace-nowrap transition-colors hover:text-ink", isActive(it.href) ? "font-medium text-ink after:absolute after:inset-x-0 after:-bottom-[23px] after:h-[2px] after:bg-ink" : "text-graphite")}
+                  className={cn("relative py-2 text-[15px] whitespace-nowrap transition-colors hover:text-ink", isActive(it.href) ? "font-medium text-ink after:absolute after:inset-x-0 after:-bottom-[23px] after:h-[3px] after:rounded-t-full after:bg-leaf" : "text-graphite")}
                 >
                   {it.label}
                 </Link>
@@ -37,7 +37,7 @@ export function TopNav({ items, userName, roleLabel, unitName, logout, extra }: 
         </nav>
         <div className="ml-auto hidden shrink-0 items-center gap-3 xl:flex">
           {extra && items.length <= 6 ? (
-            <Link href={extra.href} className="rounded-pill bg-ink px-4 py-2 text-sm font-medium whitespace-nowrap text-paper hover:bg-[#333]">
+            <Link href={extra.href} className="rounded-pill bg-leaf px-4 py-2 text-sm font-medium whitespace-nowrap text-paper hover:bg-forest">
               {extra.label}
             </Link>
           ) : null}
@@ -107,7 +107,7 @@ function AccountMenu({ userName, roleLabel, unitName, logout, extra }: { userNam
         <ChevronDown aria-hidden="true" className="h-4 w-4 text-graphite" />
       </button>
       {open ? (
-        <div className="absolute top-12 right-0 flex w-72 flex-col gap-3 rounded-2xl bg-paper p-4 shadow-[0_8px_30px_rgba(24,24,24,0.14)] ring-1 ring-line">
+        <div className="absolute top-12 right-0 flex w-72 flex-col gap-3 rounded-2xl bg-paper p-4 shadow-[0_8px_30px_rgba(12,52,44,0.14)] ring-1 ring-line">
           <div className="text-sm">
             <p className="font-medium">{userName}</p>
             <p className="text-graphite">

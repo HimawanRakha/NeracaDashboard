@@ -34,7 +34,7 @@ export function AddToCart({
   const cls = cn(
     "flex cursor-pointer items-center justify-center gap-2 rounded-pill font-medium whitespace-nowrap transition-colors disabled:cursor-not-allowed",
     size === "lg" ? "h-14 px-8 text-[17px]" : "h-11 px-5 text-[15px]",
-    variant === "primary" ? "bg-ink text-paper hover:bg-[#333] disabled:bg-[#9a9a96]" : "bg-paper text-ink ring-1 ring-ink hover:bg-concrete",
+    variant === "primary" ? "bg-ink text-paper hover:bg-leaf disabled:bg-[#a9b6ae]" : "bg-paper text-ink ring-1 ring-ink hover:bg-concrete",
   );
 
   if (!role) {

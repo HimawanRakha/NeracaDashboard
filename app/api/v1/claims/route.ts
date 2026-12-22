@@ -7,9 +7,9 @@ import { createClaim } from "@/lib/claims";
 export const runtime = "nodejs";
 
 /** Klaim milik pengklaim (admin melihat semua). */
-export const GET = route(["CLAIMANT", "ADMIN"], async (_req, { user }) => {
+export const GET = route(["CLAIMANT", "ADMIN", "GOVERNMENT"], async (_req, { user }) => {
   const claims = await prisma.claim.findMany({
-    where: { ...(user.role === "CLAIMANT" ? { claimantId: user.id } : {}), testRunId: null },
+    where: { ...(user.role !== "ADMIN" ? { claimantId: user.id } : {}), testRunId: null },
     include: { batch: { select: { qrCode: true, categoryCode: true, originUnit: { select: { name: true } } } }, claimant: { select: { name: true } } },
     orderBy: { createdAt: "desc" },
     take: 300,
@@ -25,7 +25,7 @@ const schema = z.object({
 });
 
 /** Ajukan klaim; 409 bila melebihi tonase tersedia. */
-export const POST = route(["CLAIMANT", "ADMIN"], async (req, { user }) => {
+export const POST = route(["CLAIMANT", "ADMIN", "GOVERNMENT"], async (req, { user }) => {
   const body = await parseBody(req, schema);
   const claims = await createClaim({ actor: userActor(user), claimantId: user.id, ...body });
   return Response.json({ claims: claims.map((c) => ({ id: c.id, batchId: c.batchId, amountG: c.amountG, purpose: c.purpose, period: c.period, status: c.status })) }, { status: 201 });
