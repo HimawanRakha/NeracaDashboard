@@ -11,11 +11,13 @@ Halaman login membuka tiga pintu: petugas TPS, calon pembeli, dan pemerintah dae
 | Peran | Yang dilakukan | Halaman |
 | --- | --- | --- |
 | Petugas TPS & bank sampah (kasir) | Timbang karung, foto, pilih jenis dan harga, terima pesanan, timbang ulang saat diambil | `/kasir`, `/kasir/pesanan`, `/kasir/stok` |
-| Pembeli (pengepul, recycler) | Cari barang di peta atau Belanja, masukkan keranjang, pesan, tunjukkan kode ambil di kasir | `/`, `/cari`, `/toko/…`, `/barang/…`, `/keranjang`, `/pesanan` |
+| Pembeli (pengepul, recycler) | Cari barang di beranda pasar, Belanja, atau peta; masukkan keranjang, pesan, tunjukkan kode ambil di kasir | `/pasar`, `/cari`, `/peta`, `/toko/…`, `/barang/…`, `/keranjang`, `/pesanan` |
 | Pemerintah daerah (DLH) | Pantau tonase tercatat, tersalurkan, dan terverifikasi per bulan, jenis material, dan unit; unduh rekap SIPSN; klaim capaian daerah | `/dasbor/daerah`, `/dasbor/neraca`, `/dasbor/klaim`, `/dasbor/paspor` |
 | Admin sistem | Ringkasan pasar dengan grafik, dasbor neraca, paspor, klaim EPR, perangkat, pusat uji, pengaturan | `/dasbor`, `/dasbor/pasar` |
 
-Peta, Belanja, halaman toko, dan halaman barang terbuka tanpa masuk. Keranjang dan pesanan perlu akun pembeli.
+Beranda profil (`/`), beranda pasar (`/pasar`), Belanja, peta, halaman toko, dan halaman barang terbuka tanpa masuk. Keranjang dan pesanan perlu akun pembeli.
+
+Beranda `/` adalah profil NERACA untuk calon pembeli: cara kerja timbangan pintar (IoT) dan kamera pengenal jenis (CV), catatan berantai, manfaat untuk tiap pihak, harga hari ini, dan tanya jawab. Angkanya diambil langsung dari basis data. Tombol "Buka pasar" membawa ke `/pasar`, beranda belanja ala toko daring: pencarian, sorotan, jenis material, barang terdekat dan terbaru, toko, harga per kg, dan pintasan ke peta.
 
 ### Alur jual beli
 
@@ -34,7 +36,8 @@ Dibangun untuk pembuktian TKT 3–4 bersama ROBRIES sebagai pemilik masalah. Ant
 
 | Bagian | Lokasi |
 | --- | --- |
-| Pasar untuk pembeli: peta OSM, Belanja, toko, barang, keranjang, pesanan | `app/(pasar)` |
+| Beranda profil dan komponennya (demo timbangan dan kamera) | `app/(beranda)`, `components/landing/` |
+| Pasar untuk pembeli: beranda pasar, Belanja, peta OSM, toko, barang, keranjang, pesanan | `app/(pasar)` |
 | Layar kasir operator: timbang barang, pesanan masuk, meja ambil, stok | `app/(kasir)/kasir` |
 | Logika pasar: pasang barang, keranjang, pesan, terima, timbang ulang, selesai; angka ringkasan pasar (`stats.ts`) | `lib/market/` |
 | Grafik dasbor (Recharts dan batang HTML, masing-masing dengan tampilan tabel) | `components/charts/` |
@@ -98,9 +101,9 @@ Halaman login juga punya **Masuk cepat**: satu klik untuk kasir TPS3R, kasir ban
 | `produsen@neraca.lab` | Pengklaim | Registri klaim |
 | `penguji@neraca.lab` | Penguji | Pusat uji |
 | `bs1@neraca.lab`, `bs2@neraca.lab`, `tps@neraca.lab`, `op-<kode toko>@neraca.lab` | Operator TPS (kasir) | Kasir |
-| `pengepul@neraca.lab` | Pembeli, Pengepul Sinar Jaya | Peta, diurutkan dari yang terdekat |
-| `recycler@neraca.lab` | Pembeli, ROBRIES Gedangan | Peta, diurutkan dari yang terdekat |
-| `pembeli-pg-sda-02@`, `pembeli-rc-mjk@`, `pembeli-rc-psr@neraca.lab` | Pembeli fiktif untuk riwayat pasar | Peta |
+| `pengepul@neraca.lab` | Pembeli, Pengepul Sinar Jaya | Beranda pasar, diurutkan dari yang terdekat |
+| `recycler@neraca.lab` | Pembeli, ROBRIES Gedangan | Beranda pasar, diurutkan dari yang terdekat |
+| `pembeli-pg-sda-02@`, `pembeli-rc-mjk@`, `pembeli-rc-psr@neraca.lab` | Pembeli fiktif untuk riwayat pasar | Beranda pasar |
 | `uji-operator@neraca.lab` | Operator unit uji | Dipakai tes Playwright |
 
 ### Timbangan tanpa alat
@@ -173,7 +176,7 @@ Vitest menjalankan tes unit (V1/V5/V7, pembagian klaim lot, pHash, periode WIB, 
 $env:PW_CHANNEL="msedge"; npm run test:e2e
 ```
 
-Playwright menguji layar kasir di tampilan ponsel di unit uji `BS-UJI-01`: bacaan dari stasiun simulator, tidak ada kolom isian berat, foto, pilih jenis, barang masuk stok. Juga: tamu bisa melihat peta dan Belanja tetapi keranjang perlu masuk. Barang dari unit uji tidak tampil di pasar. Tes ini memakai server yang sedang berjalan atau menyalakan `npm run dev`. `PW_CHANNEL=msedge` memakai Edge bawaan Windows; tanpa itu, pasang Chromium Playwright dengan `npx playwright install chromium`.
+Playwright menguji layar kasir di tampilan ponsel di unit uji `BS-UJI-01`: bacaan dari stasiun simulator, tidak ada kolom isian berat, foto, pilih jenis, barang masuk stok. Juga: tamu bisa membuka beranda, beranda pasar, peta, dan Belanja tetapi keranjang perlu masuk. Barang dari unit uji tidak tampil di pasar. Tes ini memakai server yang sedang berjalan atau menyalakan `npm run dev`. `PW_CHANNEL=msedge` memakai Edge bawaan Windows; tanpa itu, pasang Chromium Playwright dengan `npx playwright install chromium`.
 
 ## Pusat uji dan tabel Lampiran
 

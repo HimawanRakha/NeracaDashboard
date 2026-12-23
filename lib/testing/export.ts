@@ -21,7 +21,7 @@ const wib = (d: Date | string | null | undefined) =>
 function header(run: TestRun) {
   const meta = KIND_META[run.kind];
   return [
-    [`# NERACA — ${meta.table} — ${run.title}`],
+    [`# CycleSale — ${meta.table} — ${run.title}`],
     [`# Kode uji: ${run.code}`, `Dibuka: ${wib(run.startedAt)}`, `Ditutup: ${run.finishedAt ? wib(run.finishedAt) : "BELUM DITUTUP"}`, `Status: ${run.state}`],
     [`# Versi aturan: ${run.ruleVersion ?? "-"}`, `Model CV: ${run.modelVersion ?? "-"}`, `Firmware: ${run.firmware ?? "-"}`, `Stasiun: ${run.stationId ?? "-"}`],
   ];
