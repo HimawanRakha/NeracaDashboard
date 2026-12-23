@@ -18,7 +18,7 @@ export async function api<T = unknown>(path: string, init: RequestInit & { json?
       cache: "no-store",
     });
   } catch {
-    throw new ApiError(0, "NETWORK", "Tidak tersambung ke server NERACA. Periksa Wi-Fi atau data seluler, lalu coba lagi.");
+    throw new ApiError(0, "NETWORK", "Tidak tersambung ke server CycleSale. Periksa Wi-Fi atau data seluler, lalu coba lagi.");
   }
   const text = await res.text();
   const data = text ? (() => { try { return JSON.parse(text); } catch { return null; } })() : null;

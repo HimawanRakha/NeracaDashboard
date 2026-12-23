@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
-import { Store, Trash2 } from "lucide-react";
+import { ShoppingBag, Store, Trash2 } from "lucide-react";
 import { removeFromCartAction } from "@/app/(pasar)/actions";
 import { MaterialTag, Photo } from "@/components/market/bits";
 import { gradeLabel, km } from "@/lib/market/catalog";
@@ -36,15 +36,18 @@ export function CartView({ items }: { items: Item[] }) {
 
   if (items.length === 0) {
     return (
-      <div className="flex flex-col items-start gap-3 rounded-3xl bg-concrete p-8">
-        <h2 className="text-xl font-semibold">Keranjang masih kosong</h2>
-        <p className="text-graphite">Cari barang di peta atau halaman Belanja, lalu tekan “Masukkan keranjang”.</p>
+      <div className="wash-spring flex flex-col items-start gap-3 rounded-[28px] p-8">
+        <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-paper text-leaf ring-1 ring-line">
+          <ShoppingBag aria-hidden="true" className="h-7 w-7" />
+        </span>
+        <h2 className="text-xl font-semibold text-forest">Keranjang masih kosong</h2>
+        <p className="text-graphite">Cari barang di pasar, lalu tekan tombol tambah di kartu barang.</p>
         <div className="flex gap-2">
-          <Link href="/" className="rounded-pill bg-ink px-5 py-3 font-medium text-paper">
-            Buka peta
+          <Link href="/pasar" className="rounded-pill bg-forest px-5 py-3 font-medium text-paper hover:bg-leaf">
+            Buka pasar
           </Link>
-          <Link href="/cari" className="rounded-pill px-5 py-3 ring-1 ring-ink">
-            Belanja
+          <Link href="/cari" className="rounded-pill bg-paper px-5 py-3 text-forest ring-1 ring-line hover:bg-mint-2">
+            Lihat semua barang
           </Link>
         </div>
       </div>
@@ -52,18 +55,18 @@ export function CartView({ items }: { items: Item[] }) {
   }
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[1fr_340px] lg:items-start">
+    <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_340px] lg:items-start">
       <div className="flex flex-col gap-4">
         {groups.map((g) => {
           const avail = g.filter((i) => i.available).map((i) => i.qr);
           const allOn = avail.length > 0 && avail.every((q) => picked.has(q));
           const s = g[0].store;
           return (
-            <section key={g[0].storeId} className="overflow-hidden rounded-3xl bg-paper ring-1 ring-line">
-              <header className="flex items-center gap-3 border-b border-line bg-concrete/60 px-4 py-3">
-                <input type="checkbox" checked={allOn} disabled={!avail.length} onChange={(e) => toggle(avail, e.target.checked)} className="h-5 w-5 cursor-pointer accent-ink" aria-label={`Pilih semua dari ${s.name}`} />
-                <Store aria-hidden="true" className="h-4 w-4" />
-                <Link href={`/toko/${s.code}`} className="min-w-0 flex-1 truncate font-medium hover:underline">
+            <section key={g[0].storeId} className="overflow-hidden rounded-[26px] bg-paper ring-1 ring-line">
+              <header className="flex items-center gap-3 border-b border-line bg-mint-2 px-4 py-3">
+                <input type="checkbox" checked={allOn} disabled={!avail.length} onChange={(e) => toggle(avail, e.target.checked)} className="h-5 w-5 cursor-pointer accent-leaf" aria-label={`Pilih semua dari ${s.name}`} />
+                <Store aria-hidden="true" className="h-4 w-4 text-leaf" />
+                <Link href={`/toko/${s.code}`} className="min-w-0 flex-1 truncate font-medium text-forest hover:underline">
                   {s.name}
                 </Link>
                 <span className="shrink-0 text-[13px] text-graphite">
@@ -73,17 +76,17 @@ export function CartView({ items }: { items: Item[] }) {
               </header>
               <ul className="divide-y divide-line">
                 {g.map((i) => (
-                  <li key={i.qr} className={cn("flex items-center gap-3 px-4 py-3", !i.available && "bg-concrete/40")}>
+                  <li key={i.qr} className={cn("flex flex-wrap items-center gap-3 px-4 py-3 sm:flex-nowrap", !i.available && "bg-concrete/40")}>
                     <input
                       type="checkbox"
                       checked={i.available && picked.has(i.qr)}
                       disabled={!i.available}
                       onChange={(e) => toggle([i.qr], e.target.checked)}
-                      className="h-5 w-5 cursor-pointer accent-ink"
+                      className="h-5 w-5 cursor-pointer accent-leaf"
                       aria-label={`Pilih ${i.qr}`}
                     />
                     <Link href={`/barang/${i.qr}`} className="shrink-0">
-                      <Photo src={i.photo} alt="" className="h-16 w-20 rounded-xl" />
+                      <Photo src={i.photo} alt="" className="h-16 w-16 rounded-2xl md:h-18 md:w-18" />
                     </Link>
                     <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                       <MaterialTag code={i.category} long className="text-[15px] font-medium" />
@@ -92,7 +95,7 @@ export function CartView({ items }: { items: Item[] }) {
                       </span>
                       {!i.available ? <span className="text-[13px] font-medium text-bad">Sudah dipesan pembeli lain atau ditarik penjual</span> : null}
                     </div>
-                    <span className={cn("num shrink-0 text-[16px] font-semibold", !i.available && "text-mute line-through")}>{rupiah(i.total)}</span>
+                    <span className={cn("num ml-auto shrink-0 text-[16px] font-semibold text-forest sm:ml-0", !i.available && "text-mute line-through")}>{rupiah(i.total)}</span>
                     <form action={removeFromCartAction}>
                       <input type="hidden" name="qr" value={i.qr} />
                       <button type="submit" className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-pill text-graphite hover:bg-concrete hover:text-bad" aria-label={`Hapus ${i.qr} dari keranjang`}>
@@ -107,20 +110,22 @@ export function CartView({ items }: { items: Item[] }) {
         })}
       </div>
 
-      <aside className="sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] flex flex-col gap-3 rounded-3xl bg-ink p-5 text-paper lg:top-24 lg:bottom-auto">
-        <p className="text-[14px] text-[#b9d3c6]">
+      <aside className="panel-forest sticky bottom-[calc(5.5rem+env(safe-area-inset-bottom))] flex items-center gap-3 rounded-[26px] p-3 pl-5 shadow-[0_18px_40px_-16px_rgba(6,35,29,0.6)] lg:top-24 lg:bottom-auto lg:flex-col lg:items-stretch lg:gap-3 lg:p-6 lg:shadow-none">
+        <p className="hidden text-[14px] text-[#b9d3c6] lg:block">
           {chosen.length} barang dari {stores} toko, <span className="num">{kg(weight, 1)} kg</span>
         </p>
-        <p className="flex items-baseline justify-between gap-2">
-          <span className="text-[15px]">Perkiraan total</span>
-          <span className="num text-[26px] font-semibold">{rupiah(total)}</span>
+        <p className="flex min-w-0 flex-1 flex-col leading-tight lg:flex-row lg:items-baseline lg:justify-between lg:gap-2">
+          <span className="text-[12px] text-[#b9d3c6] lg:text-[15px] lg:text-paper">
+            <span className="lg:hidden">{chosen.length} barang, </span>Perkiraan total
+          </span>
+          <span className="num truncate text-[19px] font-semibold lg:text-[26px]">{rupiah(total)}</span>
         </p>
-        <p className="text-[13px] text-[#b9d3c6]">Dibayar di TPS saat barang diambil, sesuai berat timbangan kasir.</p>
+        <p className="hidden text-[13px] text-[#b9d3c6] lg:block">Dibayar di TPS saat barang diambil, sesuai berat timbangan kasir.</p>
         <button
           type="button"
           disabled={!chosen.length}
           onClick={() => router.push(`/keranjang/pesan?pilih=${chosen.map((i) => i.qr).join(",")}`)}
-          className="h-13 cursor-pointer rounded-pill bg-paper text-[16px] font-semibold text-ink hover:bg-concrete disabled:cursor-not-allowed disabled:opacity-50"
+          className="h-12 shrink-0 cursor-pointer rounded-pill bg-lime px-6 text-[15px] font-semibold text-forest hover:bg-[#eef56a] disabled:cursor-not-allowed disabled:opacity-50 lg:h-13 lg:text-[16px]"
         >
           Lanjut pesan{stores > 1 ? ` (${stores} pesanan)` : ""}
         </button>

@@ -13,8 +13,13 @@ export default async function CartPage() {
   const origin = await buyerOrigin(user.unitId);
   const items = await cartFor(user.id, origin);
   return (
-    <main className="mx-auto flex w-full max-w-[1100px] flex-col gap-6 px-4 py-6 md:px-6 md:py-8">
-      <h1 className="text-[28px] leading-tight font-semibold md:text-[34px]">Keranjang</h1>
+    <main className="mx-auto flex w-full max-w-[1100px] flex-col gap-5 px-3 py-5 md:px-6 md:py-8">
+      <div className="flex flex-col gap-1 px-1">
+        <h1 className="text-[28px] leading-tight font-semibold text-forest md:text-[34px]" style={{ letterSpacing: "-0.8px" }}>
+          Keranjang
+        </h1>
+        <p className="text-[15px] text-graphite">Pesanan dipisah per toko. Tidak ada ongkos kirim; barang diambil sendiri.</p>
+      </div>
       <CartView items={items} />
     </main>
   );

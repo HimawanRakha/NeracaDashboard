@@ -2,11 +2,11 @@ import type { Metadata, Viewport } from "next";
 import { Rubik } from "next/font/google";
 import "./globals.css";
 
-const rubik = Rubik({ subsets: ["latin"], weight: ["300", "400", "500", "600", "700"], variable: "--font-rubik", display: "swap" });
+const rubik = Rubik({ subsets: ["latin"], weight: ["300", "400", "500", "600", "700", "800"], variable: "--font-rubik", display: "swap" });
 
 export const metadata: Metadata = {
-  title: { default: "NERACA", template: "%s — NERACA" },
-  description: "Neraca massa dan paspor material sampah daur ulang: setiap kilogram ditimbang di kedua ujung serah terima.",
+  title: { default: "CycleSale", template: "%s — CycleSale" },
+  description: "CycleSale: pasar sampah terpilah dari TPS3R dan bank sampah. Setiap karung ditimbang timbangan pintar dan dicek kamera.",
 };
 
 export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#ffffff" };

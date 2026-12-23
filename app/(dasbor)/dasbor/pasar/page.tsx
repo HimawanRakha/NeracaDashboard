@@ -49,7 +49,7 @@ export default async function PasarDasbor({ searchParams }: { searchParams: Prom
     <>
       <PageHeader
         title="Pasar"
-        lede={`Jual beli di peta pasar, ${s.rangeLabel}. Berat terjual diambil dari timbang ulang di kasir, bukan dari berat saat dipasang. Toko uji tidak dihitung.`}
+        lede={`Jual beli di pasar, ${s.rangeLabel}. Berat terjual diambil dari timbang ulang di kasir, bukan dari berat saat dipasang. Toko uji tidak dihitung.`}
         actions={
           <nav aria-label="Rentang waktu" className="flex rounded-pill bg-concrete p-1">
             {RANGES.map((w) => (

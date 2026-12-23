@@ -8,7 +8,7 @@ import { CAPTURE_GAP_MS, CAPTURE_MAX } from "@/lib/capture-votes";
 import { frameQuality, toGray, type FrameQuality } from "@/lib/frame-quality";
 import { kg } from "@/lib/format";
 import { cn } from "@/lib/cn";
-import { LeafMark } from "@/components/brand/wordmark";
+import { Wordmark } from "@/components/brand/wordmark";
 
 type StationOption = { id: string; unitName: string };
 type Poll = {
@@ -233,8 +233,7 @@ export function PhoneCamera({ stations, initialStation }: { stations: StationOpt
       <main className="mx-auto flex min-h-dvh max-w-md flex-col gap-5 bg-concrete px-5 pt-6 pb-8">
         <div className="flex items-center justify-between">
           <span className="flex items-center gap-2.5">
-            <LeafMark className="h-8 w-8" />
-            <span className="text-[14px] font-semibold tracking-[2px]">NERACA</span>
+            <Wordmark className="text-[18px]" />
             <span className="text-[14px] text-graphite">Kamera</span>
           </span>
           {current ? <span className="rounded-pill bg-mint px-3 py-1 text-[12px]">{current.id}</span> : null}
