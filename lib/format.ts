@@ -1,4 +1,4 @@
-/** Format tampilan: berat dari gram, waktu dalam WIB, label status berbahasa Indonesia. */
+/** Format tampilan: berat dari gram, waktu dalam WIB. */
 
 export function kg(g: number | null | undefined, digits = 2): string {
   if (g === null || g === undefined || Number.isNaN(g)) return "–";
@@ -8,10 +8,6 @@ export function kg(g: number | null | undefined, digits = 2): string {
 export function tonOrKg(g: number): string {
   if (Math.abs(g) >= 1_000_000) return `${(g / 1_000_000).toLocaleString("id-ID", { maximumFractionDigits: 2 })} ton`;
   return `${kg(g, Math.abs(g) >= 100_000 ? 0 : 1)} kg`;
-}
-
-export function grams(g: number): string {
-  return `${g.toLocaleString("id-ID")} g`;
 }
 
 /** Selisih bertanda: gram bila di bawah 1 kg, kg bila lebih besar. */
@@ -52,37 +48,6 @@ export function relative(d: Date | string | null | undefined): string {
   return `${Math.floor(s / 86400)} hari lalu`;
 }
 
-export const STATUS_LABEL: Record<string, string> = {
-  PENDING: "Menunggu serah terima",
-  VERIFIED: "Terverifikasi",
-  NEEDS_REVIEW: "Perlu Dicek",
-  REJECTED: "Ditolak",
-  PASS: "Lolos",
-  ACCEPTED: "Diterima peninjau",
-  ACTIVE: "Aktif",
-  CANCELLED: "Dibatalkan",
-  RUNNING: "Berjalan",
-  FINISHED: "Selesai",
-  ABORTED: "Dibatalkan",
-};
-
-export const UNIT_TYPE_LABEL: Record<string, string> = {
-  BANK_SAMPAH: "Bank sampah",
-  TPS3R: "TPS3R",
-  PENGEPUL: "Pengepul",
-  RECYCLER: "Recycler",
-};
-
-export const PURPOSE_LABEL: Record<string, string> = {
-  EPR_PRODUSEN: "Pelaporan produsen (EPR)",
-  CAPAIAN_DAERAH: "Capaian daerah",
-};
-
-export function currentQuarter(d = new Date()): string {
-  const local = new Date(d.getTime() + 7 * 3_600_000);
-  return `${local.getUTCFullYear()}-Q${Math.floor(local.getUTCMonth() / 3) + 1}`;
-}
-
 export function rupiah(n: number): string {
   return `Rp${n.toLocaleString("id-ID")}`;
 }
@@ -101,4 +66,24 @@ export function hours(h: number | null): string {
   if (h === null) return "–";
   if (h < 1) return `${Math.max(1, Math.round(h * 60))} menit`;
   return `${h.toLocaleString("id-ID", { maximumFractionDigits: h < 10 ? 1 : 0 })} jam`;
+}
+
+/** Selisih bertanda dari basis poin, contoh −1,2%. */
+export function gapText(bp: number): string {
+  const v = Math.abs(bp / 100).toLocaleString("id-ID", { maximumFractionDigits: 1 });
+  return v === "0" ? "0%" : `${bp > 0 ? "+" : "−"}${v}%`;
+}
+/** Jarak ringkas: 850 m, 3,4 km, 21 km. */
+export function kmText(km: number): string {
+  if (km < 1) return `${Math.max(50, Math.round((km * 1000) / 50) * 50)} m`;
+  return `${km.toLocaleString("id-ID", { maximumFractionDigits: km < 10 ? 1 : 0 })} km`;
+}
+/** Persen bulat dari pecahan 0–1. */
+export function share(x: number): string {
+  return `${Math.round(x * 100)}%`;
+}
+/** Nama bulan dari kunci "2026-12". */
+export function monthName(key: string, style: "short" | "long" = "long"): string {
+  const [y, m] = key.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, 15)).toLocaleDateString("id-ID", { month: style, ...(style === "long" ? { year: "numeric" } : {}), timeZone: "UTC" });
 }

@@ -4,4 +4,4 @@
 #define WIFI_PASS "kata-sandi-wifi"
 #define API_URL "http://192.168.1.10:3000/api/v1/devices/readings"
 #define API_KEY "kunci-dari-halaman-perangkat"
-#define STATION_ID "BS-01"
+#define STATION_ID "TB-01"

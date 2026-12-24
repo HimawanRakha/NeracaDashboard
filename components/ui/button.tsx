@@ -1,60 +1,59 @@
 import Link from "next/link";
-import { forwardRef } from "react";
+import { ArrowRight, LoaderCircle, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/cn";
 
-type Variant = "primary" | "secondary" | "ghost" | "danger" | "light";
-type Size = "sm" | "md" | "lg" | "xl";
+type Variant = "utama" | "putih" | "gelap" | "garis" | "halus" | "bahaya";
+type Size = "s" | "m" | "l";
 
+const BASE = "group/btn inline-flex shrink-0 items-center justify-center gap-2.5 rounded-full font-semibold whitespace-nowrap transition-[background-color,color,box-shadow,transform] duration-200 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-45";
 const VARIANT: Record<Variant, string> = {
-  primary: "bg-leaf text-paper shadow-[0_6px_16px_-8px_rgba(7,102,83,0.7)] hover:bg-forest disabled:bg-[#a9b6ae] disabled:shadow-none",
-  secondary: "bg-paper text-ink ring-1 ring-inset ring-[#b9cbbf] hover:bg-mint-2 hover:ring-leaf disabled:text-mute disabled:ring-line",
-  ghost: "bg-transparent text-ink hover:bg-concrete disabled:text-mute",
-  danger: "bg-bad text-paper hover:bg-[#8f1c13] disabled:bg-[#d8a6a1]",
-  light: "bg-paper text-ink hover:bg-concrete disabled:text-mute",
+  utama: "bg-leaf text-white hover:bg-leaf-deep",
+  putih: "bg-white text-ink shadow-soft hover:shadow-lift",
+  gelap: "bg-ink text-white hover:bg-pine-deep",
+  garis: "bg-white text-ink ring-1 ring-inset ring-line-strong hover:ring-ink",
+  halus: "bg-mist text-ink hover:bg-ghost",
+  bahaya: "bg-red-soft text-red hover:bg-red hover:text-white",
 };
-const SIZE: Record<Size, string> = {
-  sm: "h-9 px-4 text-sm gap-1.5",
-  md: "h-11 px-5 text-[15px] gap-2",
-  lg: "h-13 px-7 text-base gap-2",
-  xl: "h-16 px-8 text-lg gap-3 w-full",
-};
+const SIZE: Record<Size, string> = { s: "h-10 px-4 text-[14px]", m: "h-12 px-5 text-[15px]", l: "h-14 px-7 text-[16px]" };
+const DOT: Record<Variant, string> = { utama: "bg-white/20 text-white", putih: "bg-ink text-white", gelap: "bg-white/15 text-white", garis: "bg-ink text-white", halus: "bg-white text-ink", bahaya: "bg-white text-red" };
+const DOT_SIZE: Record<Size, string> = { s: "-mr-2 size-6", m: "-mr-2.5 size-7.5", l: "-mr-4 size-9" };
 
-export function buttonClass(variant: Variant = "primary", size: Size = "md", className?: string) {
-  return cn(
-    "inline-flex cursor-pointer items-center justify-center rounded-pill font-medium whitespace-nowrap transition-colors duration-150 disabled:cursor-not-allowed select-none",
-    VARIANT[variant],
-    SIZE[size],
-    className,
+type Common = { variant?: Variant; size?: Size; icon?: LucideIcon; /** Ikon panah bundar di ujung, ciri tombol ajakan. */ arrow?: boolean; busy?: boolean; className?: string; children?: React.ReactNode };
+
+function Inner({ variant = "utama", size = "m", icon: Icon, arrow, busy, children }: Common) {
+  return (
+    <>
+      {busy ? <LoaderCircle className="size-[1.15em] animate-spin" aria-hidden /> : Icon ? <Icon className="size-[1.2em]" aria-hidden /> : null}
+      {children}
+      {arrow ? (
+        <span className={cn("grid place-items-center rounded-full transition-transform duration-300 group-hover/btn:translate-x-0.5", DOT[variant], DOT_SIZE[size])}>
+          <ArrowRight className="size-[1.05em]" aria-hidden />
+        </span>
+      ) : null}
+    </>
   );
 }
 
-type ButtonProps = React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant; size?: Size; loading?: boolean };
-
-export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
-  { variant = "primary", size = "md", className, loading, children, disabled, ...props },
-  ref,
-) {
+export function Button({ variant = "utama", size = "m", icon, arrow, busy, className, children, type = "button", disabled, ...rest }: Common & React.ButtonHTMLAttributes<HTMLButtonElement>) {
   return (
-    <button ref={ref} className={buttonClass(variant, size, className)} disabled={disabled || loading} aria-busy={loading || undefined} {...props}>
-      {loading ? <Spinner /> : null}
-      {children}
+    <button type={type} disabled={disabled || busy} aria-busy={busy || undefined} className={cn(BASE, VARIANT[variant], SIZE[size], className)} {...rest}>
+      <Inner {...{ variant, size, icon, arrow, busy }}>{children}</Inner>
     </button>
   );
-});
-
-export function ButtonLink({ href, variant = "primary", size = "md", className, children, ...rest }: { href: string; variant?: Variant; size?: Size; className?: string; children: React.ReactNode } & Omit<React.AnchorHTMLAttributes<HTMLAnchorElement>, "href">) {
-  return (
-    <Link href={href} className={buttonClass(variant, size, className)} {...rest}>
-      {children}
-    </Link>
-  );
 }
 
-export function Spinner({ className }: { className?: string }) {
+export function ButtonLink({ variant = "utama", size = "m", icon, arrow, className, children, href, download, ...rest }: Common & { href: string } & Omit<React.AnchorHTMLAttributes<HTMLAnchorElement>, "href">) {
+  const cls = cn(BASE, VARIANT[variant], SIZE[size], className);
+  const inner = <Inner {...{ variant, size, icon, arrow }}>{children}</Inner>;
+  // Unduhan dan alamat luar tidak lewat navigasi klien.
+  if (href.startsWith("/api/") || href.startsWith("http") || href.startsWith("tel:")) return <a href={href} download={download} className={cls} {...rest}>{inner}</a>;
+  return <Link href={href} className={cls} {...rest}>{inner}</Link>;
+}
+
+export function IconButton({ icon: Icon, label, className, variant = "halus", ...rest }: { icon: LucideIcon; label: string; variant?: Variant } & React.ButtonHTMLAttributes<HTMLButtonElement>) {
   return (
-    <svg className={cn("h-4 w-4 animate-spin motion-reduce:animate-none", className)} viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <circle cx="12" cy="12" r="9" stroke="currentColor" strokeOpacity="0.25" strokeWidth="3" />
-      <path d="M21 12a9 9 0 0 0-9-9" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
-    </svg>
+    <button type="button" aria-label={label} title={label} className={cn("grid size-11 shrink-0 place-items-center rounded-full transition-colors duration-200 disabled:opacity-40", VARIANT[variant], className)} {...rest}>
+      <Icon className="size-5" aria-hidden />
+    </button>
   );
 }

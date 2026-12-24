@@ -1,716 +1,506 @@
 /**
- * Seed NERACA: unit, stasiun (kunci API ditulis ke tools/.station-keys.json), kategori, akun per peran,
- * versi aturan awal, kebutuhan pembeli, unit/stasiun uji untuk Pusat uji, dan data fiktif untuk dasbor.
- * Jalankan: npm run db:seed   (SEED_DEMO=0 untuk melewati data fiktif)
+ * Data contoh CycleSale: 4 bulan riwayat setoran, stok, pesanan, dan resi di Surabaya.
+ *
+ *   npm run db:seed             mengisi basis data kosong atau mengulang data contoh
+ *   npm run db:seed -- --kosong hanya material, aturan, dan akun admin (untuk pemakaian sungguhan)
+ *
+ * Semua lembaga, orang, dan angka di sini fiktif dan ditandai "Data contoh" di layar.
+ * Seed berhenti bila menemukan lembaga sungguhan yang mendaftar lewat situs, kecuali diberi --hapus-semua.
  */
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { existsSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { loadEnvFile } from "node:process";
 import bcrypt from "bcryptjs";
-import { PrismaClient, type Grade, type Role, type UnitType } from "@prisma/client";
-import { generateApiKey, ingestReadings } from "../lib/readings";
-import { withTx, type Actor } from "../lib/audit";
-import { createBatch } from "../lib/batches";
-import { sendHandoff, receiveHandoff } from "../lib/handoffs";
-import { createLot } from "../lib/lots";
-import { createClaim } from "../lib/claims";
-import { savePhoto } from "../lib/photos";
-import { syntheticImage, rng } from "../lib/testing/fixtures";
-import { createHash } from "node:crypto";
-import { phashFromBuffer } from "../lib/phash";
-import { acceptOrder, addToCart, cancelOrder, checkout, completeOrder, createListing, weighOrderItem, withdrawListing } from "../lib/market/orders";
-import { suggestPrice, MATERIALS } from "../lib/market/catalog";
-
-const prisma = new PrismaClient();
+import type { Prisma } from "@prisma/client";
 if (existsSync(".env")) loadEnvFile(".env");
-// Kata sandi akun contoh hanya dari .env (tidak pernah ditulis di kode yang dikomit).
-const PASSWORD = process.env.SEED_PASSWORD ?? "";
-if (!PASSWORD) throw new Error("SEED_PASSWORD belum diisi. Salin .env.example ke .env lalu isi kata sandi akun contoh.");
-const KEYS_FILE = path.resolve(process.env.STATION_KEYS_FILE || "tools/.station-keys.json");
+// Uji otomatis sengaja memancing penolakan basis data; galat yang diharapkan itu tidak perlu dicetak.
+if (!process.env.NODE_ENV) Object.assign(process.env, { NODE_ENV: "test" });
+import { prisma } from "../lib/db";
+import { AUDIT_GENESIS, hashRow, rowContent } from "../lib/audit";
+import { CODE_ALPHABET, type CodeKind } from "../lib/codes";
+import { district, REGION, roadKm } from "../lib/geo";
+import { MATERIALS, material, type MaterialCode } from "../lib/materials";
+import { QUICK_ACCOUNTS } from "../lib/quick-login";
+import { generateApiKey } from "../lib/readings";
+import { DEFAULT_RULES, tierFor } from "../lib/rules";
+import { gapBasisPoints, overTolerance } from "../lib/shipments";
+import { balanceIssues } from "../lib/stock";
+import { gapText, kg } from "../lib/format";
+import { FIRST, LAST, MIX, UNITS, type UnitSeed } from "./contoh/lembaga";
+import { finishDemo } from "./contoh/akhir";
 
-type UnitSeed = { code: string; type: UnitType; name: string; region: string; lat: number; lng: number; isTest?: boolean; address?: string; photoUrl?: string; openHours?: string };
+const DAY = 86_400_000;
+const WIB = 7 * 3_600_000;
+const DAYS = Number(process.env.SEED_DAYS || 118);
+const args = new Set(process.argv.slice(2));
 
-const UNITS: UnitSeed[] = [
-  // Penjual di pasar (nama dan alamat fiktif; koordinat perkiraan di tiap kecamatan).
-  { code: "BS-SDA-01", type: "BANK_SAMPAH", name: "Bank Sampah Sekar Melati", region: "Sidoarjo", lat: -7.4478, lng: 112.7183, address: "Kel. Sidokare, Kec. Sidoarjo", photoUrl: "/foto/toko/toko-5.webp", openHours: "Senin–Sabtu, 08.00–15.00" },
-  { code: "BS-SDA-02", type: "BANK_SAMPAH", name: "Bank Sampah Gemah Ripah", region: "Candi, Sidoarjo", lat: -7.4925, lng: 112.7096, address: "Desa Sugihwaras, Kec. Candi", photoUrl: "/foto/toko/toko-4.webp", openHours: "Senin–Jumat, 08.00–14.00" },
-  { code: "TPS3R-SDA-01", type: "TPS3R", name: "TPS3R Sumber Rejeki", region: "Waru, Sidoarjo", lat: -7.3517, lng: 112.7279, address: "Desa Kepuh Kiriman, Kec. Waru", photoUrl: "/foto/toko/toko-1.webp", openHours: "Setiap hari, 07.00–16.00" },
-  { code: "TPS3R-SDA-02", type: "TPS3R", name: "TPS3R Bumi Lestari", region: "Taman, Sidoarjo", lat: -7.3545, lng: 112.6905, address: "Desa Bebekan, Kec. Taman", photoUrl: "/foto/toko/toko-2.webp", openHours: "Senin–Sabtu, 07.00–15.00" },
-  { code: "TPS3R-SDA-03", type: "TPS3R", name: "TPS3R Tunas Hijau", region: "Sukodono, Sidoarjo", lat: -7.402, lng: 112.674, address: "Desa Suruh, Kec. Sukodono", photoUrl: "/foto/toko/toko-6.webp", openHours: "Senin–Sabtu, 07.00–15.00" },
-  { code: "BS-SDA-03", type: "BANK_SAMPAH", name: "Bank Sampah Mekar Sari", region: "Buduran, Sidoarjo", lat: -7.424, lng: 112.739, address: "Desa Siwalanpanji, Kec. Buduran", photoUrl: "/foto/toko/toko-8.webp", openHours: "Selasa–Sabtu, 09.00–14.00" },
-  { code: "BS-SDA-04", type: "BANK_SAMPAH", name: "Bank Sampah Berkah Resik", region: "Tanggulangin, Sidoarjo", lat: -7.506, lng: 112.702, address: "Desa Kalitengah, Kec. Tanggulangin", photoUrl: "/foto/toko/toko-3.webp", openHours: "Senin–Sabtu, 08.00–15.00" },
-  { code: "TPS3R-SDA-04", type: "TPS3R", name: "TPS3R Delta Asri", region: "Krian, Sidoarjo", lat: -7.4095, lng: 112.585, address: "Desa Tropodo, Kec. Krian", photoUrl: "/foto/toko/toko-7.webp", openHours: "Setiap hari, 07.00–16.00" },
-  { code: "BS-SDA-05", type: "BANK_SAMPAH", name: "Bank Sampah Bahari Sedati", region: "Sedati, Sidoarjo", lat: -7.395, lng: 112.753, address: "Desa Pabean, Kec. Sedati", photoUrl: "/foto/toko/toko-9.webp", openHours: "Senin–Jumat, 08.00–14.00" },
-  { code: "TPS3R-SDA-05", type: "TPS3R", name: "TPS3R Porong Mandiri", region: "Porong, Sidoarjo", lat: -7.539, lng: 112.688, address: "Desa Juwet Kenongo, Kec. Porong", photoUrl: "/foto/barang/kardus-6.webp", openHours: "Senin–Sabtu, 07.00–15.00" },
-  { code: "BS-SDA-06", type: "BANK_SAMPAH", name: "Bank Sampah Wonoayu Resik", region: "Wonoayu, Sidoarjo", lat: -7.4225, lng: 112.633, address: "Desa Simoketawang, Kec. Wonoayu", photoUrl: "/foto/barang/campuran-3.webp", openHours: "Senin–Sabtu, 08.00–15.00" },
-  // Pembeli
-  { code: "PG-SDA-01", type: "PENGEPUL", name: "Pengepul Sinar Jaya", region: "Buduran, Sidoarjo", lat: -7.428, lng: 112.723, address: "Desa Banjarkemantren, Kec. Buduran" },
-  { code: "RC-SDA-01", type: "RECYCLER", name: "ROBRIES Gedangan", region: "Gedangan, Sidoarjo", lat: -7.3925, lng: 112.7286, address: "Kec. Gedangan, Sidoarjo" },
-  { code: "PG-SDA-02", type: "PENGEPUL", name: "Pengepul Maju Bersama", region: "Krian, Sidoarjo", lat: -7.4105, lng: 112.5905, address: "Desa Sidomulyo, Kec. Krian" },
-  { code: "RC-MJK-01", type: "RECYCLER", name: "Recycler PET Mojokerto", region: "Mojokerto", lat: -7.4722, lng: 112.4338 },
-  { code: "RC-PSR-01", type: "RECYCLER", name: "Recycler HDPE Pasuruan", region: "Pasuruan", lat: -7.6453, lng: 112.9075 },
-  // Unit fiktif untuk skenario Pusat uji
-  { code: "BS-UJI-01", type: "BANK_SAMPAH", name: "Bank Sampah Uji 1", region: "Lab NERACA", lat: -7.282, lng: 112.795, isTest: true },
-  { code: "BS-UJI-02", type: "BANK_SAMPAH", name: "Bank Sampah Uji 2", region: "Lab NERACA", lat: -7.29, lng: 112.78, isTest: true },
-  { code: "BS-UJI-03", type: "BANK_SAMPAH", name: "Bank Sampah Uji Anomali", region: "Lab NERACA", lat: -7.295, lng: 112.77, isTest: true },
-  { code: "PG-UJI-01", type: "PENGEPUL", name: "Pengepul Uji 1", region: "Lab NERACA", lat: -7.3, lng: 112.76, isTest: true },
-  { code: "PG-UJI-02", type: "PENGEPUL", name: "Pengepul Uji 2", region: "Lab NERACA", lat: -7.32, lng: 112.74, isTest: true },
-  { code: "RC-UJI-01", type: "RECYCLER", name: "Recycler Uji 1", region: "Lab NERACA", lat: -7.33, lng: 112.73, isTest: true },
-  { code: "RC-UJI-02", type: "RECYCLER", name: "Recycler Uji 2", region: "Lab NERACA", lat: -7.36, lng: 112.7, isTest: true },
-];
-
-const STATIONS: { id: string; unit: string; capacityG: number; isSimulator: boolean }[] = [
-  { id: "BS-01", unit: "BS-SDA-01", capacityG: 20_000, isSimulator: false },
-  { id: "BS-02", unit: "BS-SDA-02", capacityG: 20_000, isSimulator: false },
-  { id: "TPS-01", unit: "TPS3R-SDA-01", capacityG: 20_000, isSimulator: false },
-  { id: "TPS-02", unit: "TPS3R-SDA-02", capacityG: 20_000, isSimulator: false },
-  { id: "TPS-03", unit: "TPS3R-SDA-03", capacityG: 20_000, isSimulator: false },
-  { id: "BS-03", unit: "BS-SDA-03", capacityG: 20_000, isSimulator: false },
-  { id: "BS-04", unit: "BS-SDA-04", capacityG: 20_000, isSimulator: false },
-  { id: "TPS-04", unit: "TPS3R-SDA-04", capacityG: 20_000, isSimulator: false },
-  { id: "BS-05", unit: "BS-SDA-05", capacityG: 20_000, isSimulator: false },
-  { id: "TPS-05", unit: "TPS3R-SDA-05", capacityG: 20_000, isSimulator: false },
-  { id: "BS-06", unit: "BS-SDA-06", capacityG: 20_000, isSimulator: false },
-  { id: "PG-01", unit: "PG-SDA-01", capacityG: 300_000, isSimulator: false },
-  { id: "RC-01", unit: "RC-SDA-01", capacityG: 1_000_000, isSimulator: false },
-  { id: "SIM-BS1", unit: "BS-UJI-01", capacityG: 20_000, isSimulator: true },
-  { id: "SIM-BS2", unit: "BS-UJI-02", capacityG: 20_000, isSimulator: true },
-  { id: "SIM-BS3", unit: "BS-UJI-03", capacityG: 20_000, isSimulator: true },
-  { id: "SIM-PG1", unit: "PG-UJI-01", capacityG: 500_000, isSimulator: true },
-  { id: "SIM-PG2", unit: "PG-UJI-02", capacityG: 500_000, isSimulator: true },
-  { id: "SIM-RC1", unit: "RC-UJI-01", capacityG: 1_000_000, isSimulator: true },
-  { id: "SIM-RC2", unit: "RC-UJI-02", capacityG: 1_000_000, isSimulator: true },
-];
-
-// Toleransi susut awal — nilai sementara sampai tim menetapkan (Keputusan terbuka #1), dikalibrasi Bulan 4.
-const CATEGORIES = [
-  { code: "PET_BENING", name: "PET bening", sipsnCode: "PLASTIK", localTerm: "Botol putih", toleranceBp: 300, priceRpPerKg: 5000 },
-  { code: "PET_BERWARNA", name: "PET berwarna", sipsnCode: "PLASTIK", localTerm: "Botol warna", toleranceBp: 300, priceRpPerKg: 2800 },
-  { code: "HDPE", name: "HDPE", sipsnCode: "PLASTIK", localTerm: "Kerasan HD", toleranceBp: 300, priceRpPerKg: 4500 },
-  { code: "KARDUS_KERTAS", name: "Kardus/kertas", sipsnCode: "KERTAS", localTerm: "Kardus / dus", toleranceBp: 500, priceRpPerKg: 2200 },
-  { code: "LOGAM", name: "Logam", sipsnCode: "LOGAM", localTerm: "Kaleng & besi", toleranceBp: 200, priceRpPerKg: 12000 },
-  { code: "LAINNYA", name: "Lainnya", sipsnCode: "LAINNYA", localTerm: "Campuran", toleranceBp: 500, priceRpPerKg: 900 },
-];
-
-const USERS: { email: string; name: string; role: Role; unit?: string }[] = [
-  { email: "admin@neraca.lab", name: "Admin NERACA", role: "ADMIN" },
-  { email: "peninjau@neraca.lab", name: "Peninjau NERACA", role: "REVIEWER" },
-  { email: "produsen@neraca.lab", name: "Produsen Minuman (pengklaim)", role: "CLAIMANT" },
-  { email: "dlh@neraca.lab", name: "DLH Kabupaten Sidoarjo", role: "GOVERNMENT" },
-  { email: "penguji@neraca.lab", name: "Penguji NERACA", role: "TESTER", unit: "BS-SDA-01" },
-  { email: "bs1@neraca.lab", name: "Operator Sekar Melati", role: "OPERATOR", unit: "BS-SDA-01" },
-  { email: "bs2@neraca.lab", name: "Operator Gemah Ripah", role: "OPERATOR", unit: "BS-SDA-02" },
-  { email: "tps@neraca.lab", name: "Operator TPS3R Sumber Rejeki", role: "OPERATOR", unit: "TPS3R-SDA-01" },
-  { email: "pengepul@neraca.lab", name: "Pembeli Sinar Jaya", role: "BUYER", unit: "PG-SDA-01" },
-  { email: "recycler@neraca.lab", name: "Pembeli ROBRIES", role: "BUYER", unit: "RC-SDA-01" },
-  { email: "pembeli-pg-sda-02@neraca.lab", name: "Pembeli Maju Bersama", role: "BUYER", unit: "PG-SDA-02" },
-  { email: "pembeli-rc-mjk@neraca.lab", name: "Pembeli Recycler PET Mojokerto", role: "BUYER", unit: "RC-MJK-01" },
-  { email: "pembeli-rc-psr@neraca.lab", name: "Pembeli Recycler HDPE Pasuruan", role: "BUYER", unit: "RC-PSR-01" },
-  // Operator kasir untuk penjual tambahan di pasar.
-  { email: "op-tps3r-sda-02@neraca.lab", name: "Operator TPS3R Bumi Lestari", role: "OPERATOR", unit: "TPS3R-SDA-02" },
-  { email: "op-tps3r-sda-03@neraca.lab", name: "Operator TPS3R Tunas Hijau", role: "OPERATOR", unit: "TPS3R-SDA-03" },
-  { email: "op-bs-sda-03@neraca.lab", name: "Operator Mekar Sari", role: "OPERATOR", unit: "BS-SDA-03" },
-  { email: "op-bs-sda-04@neraca.lab", name: "Operator Berkah Resik", role: "OPERATOR", unit: "BS-SDA-04" },
-  { email: "op-tps3r-sda-04@neraca.lab", name: "Operator TPS3R Delta Asri", role: "OPERATOR", unit: "TPS3R-SDA-04" },
-  { email: "op-bs-sda-05@neraca.lab", name: "Operator Bahari Sedati", role: "OPERATOR", unit: "BS-SDA-05" },
-  { email: "op-tps3r-sda-05@neraca.lab", name: "Operator TPS3R Porong Mandiri", role: "OPERATOR", unit: "TPS3R-SDA-05" },
-  { email: "op-bs-sda-06@neraca.lab", name: "Operator Wonoayu Resik", role: "OPERATOR", unit: "BS-SDA-06" },
-  // Operator unit uji: dipakai tes E2E Playwright agar data uji tidak bercampur dengan data pilot.
-  { email: "uji-operator@neraca.lab", name: "Operator Bank Sampah Uji", role: "OPERATOR", unit: "BS-UJI-01" },
-];
-
-const BUYER_NEEDS: { unit: string; cat: string; minGrade: Grade; minVolumeG: number; radiusKm: number; pricePerKg: number }[] = [
-  { unit: "RC-SDA-01", cat: "HDPE", minGrade: "B", minVolumeG: 150_000, radiusKm: 30, pricePerKg: 6_000 },
-  { unit: "RC-SDA-01", cat: "PET_BERWARNA", minGrade: "C", minVolumeG: 100_000, radiusKm: 30, pricePerKg: 3_500 },
-  // Panel terrazzo menerima HDPE campuran warna (grade C) dalam volume kecil.
-  { unit: "RC-SDA-01", cat: "HDPE", minGrade: "C", minVolumeG: 50_000, radiusKm: 30, pricePerKg: 4_800 },
-  { unit: "RC-MJK-01", cat: "PET_BENING", minGrade: "A", minVolumeG: 300_000, radiusKm: 50, pricePerKg: 8_000 },
-  { unit: "RC-PSR-01", cat: "HDPE", minGrade: "B", minVolumeG: 200_000, radiusKm: 50, pricePerKg: 6_300 },
-  // Kebutuhan pembeli fiktif untuk uji MATCHING
-  { unit: "RC-UJI-01", cat: "PET_BENING", minGrade: "A", minVolumeG: 50_000, radiusKm: 30, pricePerKg: 8_200 },
-  { unit: "RC-UJI-01", cat: "HDPE", minGrade: "B", minVolumeG: 60_000, radiusKm: 30, pricePerKg: 6_500 },
-  { unit: "RC-UJI-02", cat: "HDPE", minGrade: "B", minVolumeG: 30_000, radiusKm: 40, pricePerKg: 6_200 },
-  { unit: "RC-UJI-02", cat: "KARDUS_KERTAS", minGrade: "C", minVolumeG: 15_000, radiusKm: 25, pricePerKg: 2_300 },
-  { unit: "RC-UJI-02", cat: "PET_BENING", minGrade: "B", minVolumeG: 100_000, radiusKm: 40, pricePerKg: 7_600 },
-];
-
-function loadKeys(): Record<string, string> {
-  if (!existsSync(KEYS_FILE)) return {};
-  try {
-    return JSON.parse(readFileSync(KEYS_FILE, "utf8"));
-  } catch {
-    return {};
+// ---------- acak yang selalu sama ----------
+let seedState = 20261224;
+const rnd = () => {
+  seedState = (seedState + 0x6d2b79f5) | 0;
+  let t = Math.imul(seedState ^ (seedState >>> 15), 1 | seedState);
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+};
+const between = (a: number, b: number) => a + rnd() * (b - a);
+const int = (n: number) => Math.floor(rnd() * n);
+const normal = () => Math.sqrt(-2 * Math.log(1 - rnd())) * Math.cos(2 * Math.PI * rnd());
+const chance = (p: number) => rnd() < p;
+const pickBy = <T,>(items: T[], weight: (x: T) => number): T => {
+  let r = rnd() * items.reduce((a, x) => a + weight(x), 0);
+  for (const x of items) if ((r -= weight(x)) <= 0) return x;
+  return items[items.length - 1];
+};
+const used = new Set<string>();
+const code = (kind: CodeKind, len: number) => {
+  for (;;) {
+    let s = `${kind}-`;
+    for (let i = 0; i < len; i++) s += CODE_ALPHABET[int(CODE_ALPHABET.length)];
+    if (!used.has(s)) return used.add(s), s;
   }
+};
+const id = () => randomUUID();
+
+async function wipe() {
+  const real = await prisma.unit.count({ where: { isSample: false } });
+  if (real > 0 && !args.has("--hapus-semua")) {
+    throw new Error(`Ada ${real} lembaga yang mendaftar lewat situs. Seed akan menghapus semuanya, jadi dihentikan. Jalankan "npm run db:seed -- --hapus-semua" bila memang ingin mengulang dari awal.`);
+  }
+  const tables = await prisma.$queryRaw<{ t: string }[]>`SELECT tablename AS t FROM pg_tables WHERE schemaname = current_schema() AND tablename <> '_prisma_migrations'`;
+  await prisma.$executeRawUnsafe(`TRUNCATE ${tables.map((x) => `"${x.t}"`).join(", ")} RESTART IDENTITY CASCADE`);
+}
+
+async function many<T>(label: string, rows: T[], write: (chunk: T[]) => Promise<unknown>, size = 2000) {
+  for (let i = 0; i < rows.length; i += size) await write(rows.slice(i, i + size));
+  if (rows.length) console.log(`  ${label}: ${rows.length.toLocaleString("id-ID")}`);
 }
 
 async function main() {
-  console.log("› Unit");
-  const unitIds = new Map<string, string>();
-  for (const u of UNITS) {
-    const row = await prisma.unit.upsert({
-      where: { code: u.code },
-      create: { code: u.code, type: u.type, name: u.name, region: u.region, lat: u.lat, lng: u.lng, isTest: u.isTest ?? false, address: u.address, photoUrl: u.photoUrl, openHours: u.openHours },
-      update: { type: u.type, name: u.name, region: u.region, lat: u.lat, lng: u.lng, isTest: u.isTest ?? false, address: u.address, photoUrl: u.photoUrl, openHours: u.openHours },
-    });
-    unitIds.set(u.code, row.id);
+  const t0 = Date.now();
+  const password = process.env.SEED_PASSWORD ?? "";
+  if (password.length < 8) throw new Error("SEED_PASSWORD di .env belum diisi (minimal 8 karakter). Kata sandi ini dipakai semua akun contoh.");
+  await wipe();
+  const passwordHash = await bcrypt.hash(password, 10);
+
+  await prisma.material.createMany({ data: MATERIALS.map((m, i) => ({ code: m.code, name: m.name, group: m.group, sort: i + 1, refPriceRp: m.refPriceRp, toleranceBp: m.toleranceBp, needsMoisture: m.needsMoisture, sipsnCode: m.sipsnCode })) });
+  const admin = { id: id(), name: "Admin CycleSale", email: "admin@cyclesale.lab", role: "ADMIN" as const, passwordHash, unitId: null };
+  await prisma.ruleConfig.create({ data: { params: DEFAULT_RULES as unknown as Prisma.InputJsonValue, note: "Nilai awal rancangan, akan disepakati bersama DLH", active: true, actorId: admin.id } });
+  if (args.has("--kosong")) {
+    await prisma.user.create({ data: admin });
+    console.log("Basis data siap dipakai: material, aturan, dan akun admin.");
+    return;
   }
 
-  console.log("› Stasiun timbang");
-  const keys = loadKeys();
-  for (const s of STATIONS) {
-    const existing = await prisma.station.findUnique({ where: { id: s.id } });
-    let key = keys[s.id];
-    if (!existing || !key) {
-      key = generateApiKey(s.id);
-      keys[s.id] = key;
-    }
-    const apiKeyHash = existing && keys[s.id] === key && existing.apiKeyHash && (await bcrypt.compare(key, existing.apiKeyHash)) ? existing.apiKeyHash : await bcrypt.hash(key, 10);
-    await prisma.station.upsert({
-      where: { id: s.id },
-      create: { id: s.id, unitId: unitIds.get(s.unit)!, apiKeyHash, capacityG: s.capacityG, isSimulator: s.isSimulator },
-      update: { unitId: unitIds.get(s.unit)!, apiKeyHash, capacityG: s.capacityG, isSimulator: s.isSimulator },
-    });
-  }
-  mkdirSync(path.dirname(KEYS_FILE), { recursive: true });
-  writeFileSync(KEYS_FILE, JSON.stringify(keys, null, 2));
-  console.log(`  kunci API stasiun disimpan di ${path.relative(process.cwd(), KEYS_FILE)} (jangan dikomit)`);
-
-  console.log("› Kategori material");
-  for (const c of CATEGORIES) {
-    await prisma.materialCategory.upsert({ where: { code: c.code }, create: c, update: { name: c.name, sipsnCode: c.sipsnCode, localTerm: c.localTerm, priceRpPerKg: c.priceRpPerKg } });
-  }
-
-  console.log("› Akun per peran");
-  const hash = await bcrypt.hash(PASSWORD, 10);
-  const userIds = new Map<string, string>();
-  for (const u of USERS) {
-    const row = await prisma.user.upsert({
-      where: { email: u.email },
-      create: { email: u.email, name: u.name, role: u.role, passwordHash: hash, unitId: u.unit ? unitIds.get(u.unit)! : null },
-      update: { name: u.name, role: u.role, unitId: u.unit ? unitIds.get(u.unit)! : null },
-    });
-    userIds.set(u.email, row.id);
-  }
-
-  console.log("› Versi aturan awal");
-  if (!(await prisma.ruleConfig.findFirst())) {
-    await prisma.ruleConfig.create({
-      data: {
-        version: 1,
-        createdById: userIds.get("admin@neraca.lab")!,
-        params: {
-          phashMaxDistance: 6,
-          readingFreshSec: 60,
-          readingMaxUseSec: 900,
-          matchWeights: { volume: 0.4, distance: 0.3, price: 0.3 },
-          matchTopN: 3,
-          toleranceBp: Object.fromEntries(CATEGORIES.map((c) => [c.code, c.toleranceBp])),
-        },
-      },
-    });
-  }
-
-  console.log("› Kebutuhan pembeli");
-  {
-    // Aditif: kebutuhan yang belum ada (unit + kategori + grade) ditambahkan, yang sudah ada tidak diubah.
-    for (const n of BUYER_NEEDS) {
-      const exists = await prisma.buyerNeed.findFirst({ where: { buyerUnitId: unitIds.get(n.unit)!, categoryCode: n.cat, minGrade: n.minGrade } });
-      if (exists) continue;
-      await prisma.buyerNeed.create({ data: { buyerUnitId: unitIds.get(n.unit)!, categoryCode: n.cat, minGrade: n.minGrade, minVolumeG: n.minVolumeG, radiusKm: n.radiusKm, pricePerKg: n.pricePerKg } });
-    }
-  }
-
-  console.log("› Nasabah pseudonim");
-  for (const unit of ["BS-SDA-01", "BS-SDA-02", "TPS3R-SDA-01"]) {
-    for (let i = 1; i <= 12; i++) {
-      const code = `N-${String(i).padStart(4, "0")}`;
-      await prisma.depositor.upsert({
-        where: { unitId_code: { unitId: unitIds.get(unit)!, code } },
-        create: { unitId: unitIds.get(unit)!, code, consent: i !== 12, consentAt: i !== 12 ? new Date() : null },
-        update: {},
-      });
-    }
-  }
-
-  if (process.env.SEED_DEMO !== "0") {
-    if ((await prisma.batch.count({ where: { testRunId: null } })) === 0) {
-      console.log("› Data fiktif untuk dasbor (8 minggu terakhir)");
-      await demo(unitIds, userIds);
-    }
-    await ensureAvailableLot(unitIds, userIds);
-    await seedMarket(unitIds, userIds);
-    await seedMarketHistory(unitIds, userIds);
-  }
-
-  console.log(`\nSelesai. Masuk di http://localhost:3000/login dengan salah satu akun berikut (kata sandi: SEED_PASSWORD di .env):`);
-  for (const u of USERS) console.log(`  ${u.role.padEnd(9)} ${u.email}`);
-}
-
-async function demo(unitIds: Map<string, string>, userIds: Map<string, string>) {
-  const rand = rng(20261222);
-  const seqs = new Map<string, number>();
-  const reading = async (stationId: string, weightG: number, at: Date, measuredAt: Date | null = at) => {
-    const station = await prisma.station.findUniqueOrThrow({ where: { id: stationId } });
-    const last = seqs.get(stationId) ?? (await prisma.reading.findFirst({ where: { stationId }, orderBy: { seq: "desc" } }))?.seq ?? 0;
-    const seq = last + 1;
-    seqs.set(stationId, seq);
-    const [r] = await ingestReadings(station, [{ station_id: stationId, seq, weight_g: weightG, measured_at: measuredAt?.toISOString() ?? null, stable: true, fw: "0.3.1" }], { receivedAt: at, testRunId: null });
-    return BigInt(r.readingId!);
-  };
-  const actorOf = (email: string): Actor => ({ type: "USER", id: userIds.get(email)! });
-
-  const origins = [
-    { unit: "BS-SDA-01", station: "BS-01", email: "bs1@neraca.lab" },
-    { unit: "BS-SDA-02", station: "BS-02", email: "bs2@neraca.lab" },
-    { unit: "TPS3R-SDA-01", station: "TPS-01", email: "tps@neraca.lab" },
-  ];
-  const cats = ["PET_BENING", "PET_BERWARNA", "HDPE", "HDPE", "KARDUS_KERTAS", "LOGAM", "PET_BENING"];
-  const grades: Grade[] = ["A", "B", "B", "C"];
-  const pg = { unit: "PG-SDA-01", station: "PG-01", email: "pengepul@neraca.lab" };
-  const now = Date.now();
-  const DAY = 86_400_000;
-  const created: { qr: string; id: string; cat: string; received: boolean; at: number }[] = [];
-
-  for (let i = 0; i < 42; i++) {
-    const o = origins[i % origins.length];
-    const cat = cats[Math.floor(rand() * cats.length)];
-    const grade = grades[Math.floor(rand() * grades.length)];
-    const at = now - Math.floor((56 - i * 1.25) * DAY) + Math.floor(rand() * 6) * 3_600_000;
-    const w = 1_500 + Math.floor(rand() * 16_000);
-    const deps = await prisma.depositor.findMany({ where: { unitId: unitIds.get(o.unit)!, consent: true } });
-    let photoId: string | null = null;
-    if (i % 3 === 0) {
-      const p = await savePhoto(await syntheticImage(5_000 + i), { uploadedById: userIds.get(o.email)!, actor: actorOf(o.email) });
-      photoId = p.photoId;
-    }
-    const rid = await reading(o.station, w, new Date(at));
-    const flowSec = 28 + Math.floor(rand() * 40);
-    const b = await withTx((tx, audit) =>
-      createBatch(tx, audit, {
-        actor: actorOf(o.email),
-        userId: userIds.get(o.email)!,
-        unitId: unitIds.get(o.unit)!,
-        readingId: rid,
-        photoId,
-        categoryCode: cat,
-        grade,
-        depositorId: deps[Math.floor(rand() * deps.length)]?.id ?? null,
-        flowStartedAt: new Date(at - flowSec * 1000),
-        at: new Date(at),
-        skipFreshness: true,
-      }),
-    );
-    // Sebagian besar dikirim ke pengepul 1–3 hari kemudian; beberapa terakhir masih di bank sampah atau di perjalanan.
-    if (i >= 39) {
-      created.push({ qr: b.qrCode, id: b.id, cat, received: false, at });
-      continue;
-    }
-    const sendAt = at + (1 + Math.floor(rand() * 2)) * DAY;
-    const sendG = w + Math.floor((rand() - 0.5) * 40);
-    const sid = await reading(o.station, sendG, new Date(sendAt));
-    const s = await withTx((tx, audit) =>
-      sendHandoff(tx, audit, { actor: actorOf(o.email), userId: userIds.get(o.email)!, fromUnitId: unitIds.get(o.unit)!, toUnitId: unitIds.get(pg.unit)!, qr: b.qrCode, readingId: sid, at: new Date(sendAt), skipFreshness: true }),
-    );
-    if (i >= 36) {
-      created.push({ qr: b.qrCode, id: b.id, cat, received: false, at });
-      continue; // masih di perjalanan → contoh Alur C
-    }
-    const recvAt = sendAt + 3 * 3_600_000;
-    // Anomali yang terjadi di lapangan: satu susut besar (V1) dan satu jam stasiun tertinggal (V7).
-    const loss = i === 17 ? 0.09 : 0.003 + rand() * 0.012;
-    const recvG = Math.round(sendG * (1 - loss));
-    const measured = i === 23 ? new Date(sendAt - 2 * 3_600_000) : new Date(recvAt);
-    const rr = await reading(pg.station, recvG, new Date(recvAt), measured);
-    await withTx((tx, audit) =>
-      receiveHandoff(tx, audit, { actor: actorOf(pg.email), userId: userIds.get(pg.email)!, unitId: unitIds.get(pg.unit)!, handoffId: s.handoff.id, readingId: rr, at: new Date(recvAt), skipFreshness: true }),
-    );
-    created.push({ qr: b.qrCode, id: b.id, cat, received: true, at });
-  }
-
-  // Pengepul menggabungkan batch PET berwarna dan HDPE yang sudah terverifikasi menjadi lot.
-  const verified = await prisma.batch.findMany({ where: { id: { in: created.filter((c) => c.received).map((c) => c.id) }, status: "VERIFIED" } });
-  const lots: { qr: string; weightG: number }[] = [];
-  for (const cat of ["PET_BERWARNA", "HDPE"]) {
-    const members = verified.filter((b) => b.categoryCode === cat).slice(0, 6);
-    if (members.length < 2) continue;
-    const lotAt = now - 9 * DAY + lots.length * DAY;
-    const lotG = Math.round(members.reduce((s, b) => s + b.initialWeightG, 0) * 0.985);
-    const lr = await reading(pg.station, lotG, new Date(lotAt));
-    const lot = await withTx((tx, audit) =>
-      createLot(tx, audit, { actor: actorOf(pg.email), userId: userIds.get(pg.email)!, unitId: unitIds.get(pg.unit)!, qrCodes: members.map((m) => m.qrCode), readingId: lr, at: new Date(lotAt), skipFreshness: true }),
-    );
-    lots.push({ qr: lot.qrCode, weightG: lotG });
-  }
-  // Lot pertama dikirim ke ROBRIES dan diterima; lot kedua tersedia untuk pencocokan.
-  if (lots[0]) {
-    const sendAt = now - 5 * DAY;
-    const sr = await reading(pg.station, lots[0].weightG, new Date(sendAt));
-    const s = await withTx((tx, audit) =>
-      sendHandoff(tx, audit, { actor: actorOf(pg.email), userId: userIds.get(pg.email)!, fromUnitId: unitIds.get(pg.unit)!, toUnitId: unitIds.get("RC-SDA-01")!, qr: lots[0].qr, readingId: sr, at: new Date(sendAt), skipFreshness: true }),
-    );
-    const rr = await reading("RC-01", lots[0].weightG - 260, new Date(sendAt + 4 * 3_600_000));
-    await withTx((tx, audit) =>
-      receiveHandoff(tx, audit, { actor: actorOf("recycler@neraca.lab"), userId: userIds.get("recycler@neraca.lab")!, unitId: unitIds.get("RC-SDA-01")!, handoffId: s.handoff.id, readingId: rr, at: new Date(sendAt + 4 * 3_600_000), skipFreshness: true }),
-    );
-  }
-
-  // Beberapa klaim produsen dan DLH atas batch terverifikasi.
-  const claimable = await prisma.batch.findMany({ where: { status: "VERIFIED", testRunId: null }, take: 6, orderBy: { createdAt: "asc" } });
-  const q = (d: Date) => `${d.getUTCFullYear()}-Q${Math.floor(d.getUTCMonth() / 3) + 1}`;
-  for (const [i, b] of claimable.entries()) {
-    const amt = Math.round(b.initialWeightG * 0.6);
-    await createClaim({ actor: actorOf("produsen@neraca.lab"), claimantId: userIds.get("produsen@neraca.lab")!, qr: b.qrCode, amountG: amt, purpose: "EPR_PRODUSEN", period: q(b.createdAt) });
-    if (i % 2 === 0) {
-      await createClaim({ actor: actorOf("dlh@neraca.lab"), claimantId: userIds.get("dlh@neraca.lab")!, qr: b.qrCode, amountG: Math.round(b.initialWeightG * 0.5), purpose: "CAPAIAN_DAERAH", period: q(b.createdAt) });
-    }
-  }
-  console.log(`  ${created.length} batch, ${lots.length} lot, ${claimable.length} batch diklaim`);
-}
-
-/** Memastikan pengepul fiktif punya satu lot yang belum dikirim, sebagai contoh di halaman Pencocokan. */
-async function ensureAvailableLot(unitIds: Map<string, string>, userIds: Map<string, string>) {
-  const pgId = unitIds.get("PG-SDA-01")!;
-  const available = await prisma.lot.count({ where: { currentUnitId: pgId, handoffs: { none: {} } } });
-  if (available > 0) return;
-  const candidates = await prisma.batch.findMany({
-    where: { currentUnitId: pgId, status: "VERIFIED", lotMember: null, testRunId: null, grade: { in: ["A", "B"] } },
-    orderBy: { createdAt: "asc" },
+  // ---------- lembaga, akun, timbangan ----------
+  type U = UnitSeed & { id: string; lat: number; lng: number; actor: string };
+  const units: U[] = UNITS.map((u) => {
+    const d = district(u.district)!;
+    return { ...u, id: id(), lat: d.lat + u.dLat, lng: d.lng + u.dLng, actor: id() };
   });
-  const byCat = new Map<string, typeof candidates>();
-  for (const b of candidates) byCat.set(b.categoryCode, [...(byCat.get(b.categoryCode) ?? []), b]);
-  const best = [...byCat.entries()].sort((a, b) => b[1].length - a[1].length)[0];
-  if (!best || best[1].length < 2) return;
-  const members = best[1].slice(0, 8);
-  const station = await prisma.station.findUniqueOrThrow({ where: { id: "PG-01" } });
-  const last = await prisma.reading.findFirst({ where: { stationId: "PG-01" }, orderBy: { seq: "desc" } });
-  const lotG = Math.round(members.reduce((s, b) => s + b.initialWeightG, 0) * 0.985);
-  const at = new Date(Date.now() - 2 * 86_400_000);
-  const [r] = await ingestReadings(station, [{ station_id: "PG-01", seq: (last?.seq ?? 0) + 1, weight_g: lotG, measured_at: at.toISOString(), stable: true, fw: "0.3.1" }], { receivedAt: at, testRunId: null });
-  const email = "pengepul@neraca.lab";
-  const lot = await withTx((tx, audit) =>
-    createLot(tx, audit, { actor: { type: "USER", id: userIds.get(email)! }, userId: userIds.get(email)!, unitId: pgId, qrCodes: members.map((m) => m.qrCode), readingId: BigInt(r.readingId!), at, skipFreshness: true }),
-  );
-  console.log(`› Lot contoh untuk pencocokan: ${lot.qrCode} (${best[0]}, ${members.length} batch)`);
-}
-
-// ── Pasar: barang berfoto di tiap TPS, beberapa pesanan contoh, dan isi keranjang ──────────────
-
-type Cat = "PET_BENING" | "PET_BERWARNA" | "HDPE" | "KARDUS_KERTAS" | "LOGAM" | "LAINNYA";
-
-const PHOTO_SETS: Record<Cat, string[]> = {
-  PET_BENING: ["pet-bening-1", "pet-bening-2", "pet-bening-3", "pet-bening-4", "pet-bening-5", "pet-bening-6"],
-  PET_BERWARNA: ["pet-warna-1", "pet-warna-2", "pet-warna-3", "pet-warna-4"],
-  HDPE: ["hdpe-1", "hdpe-2", "hdpe-3", "hdpe-4", "hdpe-5", "hdpe-6"],
-  KARDUS_KERTAS: ["kardus-1", "kardus-2", "kardus-3", "kardus-4", "kardus-5", "kardus-6"],
-  LOGAM: ["logam-1", "logam-2", "logam-3", "logam-4", "logam-5", "logam-6", "logam-7"],
-  LAINNYA: ["campuran-1", "campuran-2", "campuran-3", "campuran-4"],
-};
-
-// Rentang berat satu karung (gram), di bawah kapasitas load cell 20 kg. Botol dan kaleng ringan, kardus berat.
-const WEIGHT_RANGE: Record<Cat, [number, number]> = {
-  PET_BENING: [4_200, 13_800],
-  PET_BERWARNA: [3_600, 11_500],
-  HDPE: [5_000, 17_500],
-  KARDUS_KERTAS: [8_000, 19_400],
-  LOGAM: [3_100, 9_400],
-  LAINNYA: [6_000, 15_500],
-};
-
-// Isi toko: [unit, stasiun, email operator, daftar barang].
-const STORE_PLAN: [string, string, string, Cat[]][] = [
-  ["BS-SDA-01", "BS-01", "bs1@neraca.lab", ["PET_BENING", "PET_BENING", "PET_BENING", "KARDUS_KERTAS", "KARDUS_KERTAS", "LOGAM"]],
-  ["BS-SDA-02", "BS-02", "bs2@neraca.lab", ["PET_BERWARNA", "PET_BERWARNA", "HDPE", "HDPE", "LAINNYA"]],
-  ["TPS3R-SDA-01", "TPS-01", "tps@neraca.lab", ["PET_BENING", "PET_BENING", "HDPE", "HDPE", "KARDUS_KERTAS", "KARDUS_KERTAS", "LOGAM"]],
-  ["TPS3R-SDA-02", "TPS-02", "op-tps3r-sda-02@neraca.lab", ["KARDUS_KERTAS", "KARDUS_KERTAS", "KARDUS_KERTAS", "PET_BENING"]],
-  ["TPS3R-SDA-03", "TPS-03", "op-tps3r-sda-03@neraca.lab", ["HDPE", "HDPE", "LOGAM", "LOGAM"]],
-  ["BS-SDA-03", "BS-03", "op-bs-sda-03@neraca.lab", ["PET_BENING", "PET_BENING", "PET_BERWARNA"]],
-  ["BS-SDA-04", "BS-04", "op-bs-sda-04@neraca.lab", ["LOGAM", "LOGAM", "LAINNYA", "KARDUS_KERTAS"]],
-  ["TPS3R-SDA-04", "TPS-04", "op-tps3r-sda-04@neraca.lab", ["PET_BERWARNA", "PET_BERWARNA", "HDPE", "LAINNYA"]],
-  ["BS-SDA-05", "BS-05", "op-bs-sda-05@neraca.lab", ["PET_BENING", "PET_BENING", "LOGAM"]],
-  ["TPS3R-SDA-05", "TPS-05", "op-tps3r-sda-05@neraca.lab", ["KARDUS_KERTAS", "KARDUS_KERTAS", "LAINNYA", "HDPE"]],
-  ["BS-SDA-06", "BS-06", "op-bs-sda-06@neraca.lab", ["PET_BERWARNA", "KARDUS_KERTAS", "PET_BENING"]],
-];
-
-async function seedMarket(unitIds: Map<string, string>, userIds: Map<string, string>) {
-  if ((await prisma.batch.count({ where: { saleState: { not: null } } })) > 0) return;
-  console.log("› Pasar: barang di toko, pesanan contoh, keranjang");
-  const rand = rng(20261223);
-  const DAY = 86_400_000;
   const now = Date.now();
-  const kit = marketKit(unitIds, userIds, rand);
-  const { reading, actorOf } = kit;
-
-  // Setiap foto dipakai dua kali: asli dan potongan cermin ("b"), diacak per jenis.
-  const pools = new Map<Cat, string[]>();
-  for (const [cat, names] of Object.entries(PHOTO_SETS) as [Cat, string[]][]) {
-    const all = [...names, ...names.map((n) => `${n}b`)];
-    for (let i = all.length - 1; i > 0; i--) {
-      const j = Math.floor(rand() * (i + 1));
-      [all[i], all[j]] = [all[j], all[i]];
-    }
-    pools.set(cat, all);
+  const today0 = Math.floor((now + WIB) / DAY) * DAY - WIB;
+  const start = today0 - DAYS * DAY;
+  await prisma.unit.createMany({ data: units.map((u) => ({ id: u.id, code: u.code, type: u.type, name: u.name, region: REGION, district: u.district, address: u.address, lat: u.lat, lng: u.lng, phone: u.phone, openHours: u.openHours, about: u.about ?? null, status: "AKTIF" as const, verifiedAt: new Date(start - 5 * DAY), verifiedById: admin.id, isSample: true, createdAt: new Date(start - 9 * DAY) })) });
+  const by = (c: string) => units.find((u) => u.code === c)!;
+  const MAIN: Record<string, string> = { "pemasok@cyclesale.lab": "BS-RUNGKUT-01", "tps3r@cyclesale.lab": "TPS-JAMBANGAN-01", "pengepul@cyclesale.lab": "PGL-ASEMROWO-01", "recycler@cyclesale.lab": "RCY-PAKAL-01", "dlh@cyclesale.lab": "DLH-GENTENG-01" };
+  const roleOf = (u: U) => (u.type === "BANK_SAMPAH" || u.type === "TPS3R" ? "PEMASOK" : u.type) as Prisma.UserCreateManyInput["role"];
+  await prisma.user.createMany({
+    data: [admin, ...units.map((u) => {
+      const quick = QUICK_ACCOUNTS.find((a) => MAIN[a.email] === u.code);
+      return { id: u.actor, name: `Petugas ${u.name}`, email: quick?.email ?? `${u.code.toLowerCase()}@cyclesale.lab`, role: roleOf(u), passwordHash, unitId: u.id, createdAt: new Date(start - 9 * DAY) };
+    })],
+  });
+  const keys: Record<string, string> = {};
+  for (const u of units.filter((x) => x.scale)) {
+    keys[u.scale!.id] = generateApiKey();
+    await prisma.station.create({ data: { id: u.scale!.id, unitId: u.id, name: u.type === "BANK_SAMPAH" || u.type === "TPS3R" ? "Meja setoran" : "Pintu gudang", capacityG: u.type === "BANK_SAMPAH" ? 150_000 : 1_000_000, hasMoisture: u.scale!.moisture, apiKeyHash: await bcrypt.hash(keys[u.scale!.id], 8), firmware: "0.4.0", createdAt: new Date(start - 4 * DAY), lastSeenAt: new Date(now - int(40) * 60_000 - 5 * 60_000) } });
   }
-  const list = async (unit: string, station: string, email: string, cat: Cat, at: Date, opts: { lowCv?: boolean } = {}) => {
-    const name = pools.get(cat)!.pop();
-    if (!name) throw new Error(`Foto ${cat} habis`);
-    return kit.list(unit, station, email, cat, at, { photo: name, lowCv: opts.lowCv });
+  writeFileSync(path.resolve(process.env.STATION_KEYS_FILE || "tools/.station-keys.json"), JSON.stringify(keys, null, 2));
+
+  // ---------- keadaan simulasi ----------
+  type Lot = { id: string; g: number };
+  type S = { u: U; code: MaterialCode; stock: number; reserved: number; lots: Lot[]; sell: number; buy: number; clean: number; moisture: number | null };
+  const state = new Map<string, S>();
+  const suppliers = units.filter((u) => u.type === "BANK_SAMPAH" || u.type === "TPS3R");
+  const collectors = units.filter((u) => u.type === "PENGEPUL");
+  const factories = units.filter((u) => u.type === "RECYCLER");
+  const wants: Record<string, MaterialCode[]> = { "RCY-PAKAL-01": ["PET_BENING", "PET_WARNA", "HDPE", "PLASTIK_CAMPUR"], "RCY-LAKARSANTR-01": ["KARDUS"], "RCY-GUNUNGANYA-01": ["LOGAM"] };
+  const round50 = (x: number) => Math.round(x / 50) * 50;
+  for (const u of [...suppliers, ...collectors, ...factories]) {
+    const taste = between(0.97, 1.04);
+    for (const m of MATERIALS) {
+      const clean = Math.min(0.97, Math.max(0.45, (u.clean ?? 0.8) + between(-0.05, 0.05) - (m.code === "PLASTIK_CAMPUR" ? 0.14 : 0)));
+      const tier = tierFor(clean * 100, DEFAULT_RULES);
+      const base = m.refPriceRp * taste * (tier === "BERSIH" ? 1.02 : tier === "CUKUP" ? 0.9 : 0.74) * (u.type === "PENGEPUL" ? 1.13 : 1);
+      state.set(`${u.id}|${m.code}`, { u, code: m.code, stock: 0, reserved: 0, lots: [], sell: round50(base), buy: round50(base * between(0.6, 0.7)), clean, moisture: m.needsMoisture ? between(7, 15) : null });
+    }
+  }
+  const st = (u: U, m: MaterialCode) => state.get(`${u.id}|${m}`)!;
+  /** Harga bergerak pelan mengikuti waktu. */
+  const drift = (m: MaterialCode, t: number) => 1 + 0.05 * Math.sin((t - start) / (DAY * 23) + MATERIALS.findIndex((x) => x.code === m) * 1.7) + 0.03 * ((t - start) / (now - start) - 0.5);
+
+  // ---------- baris yang akan ditulis ----------
+  const R = {
+    customers: [] as Prisma.CustomerCreateManyInput[], deposits: [] as Prisma.DepositCreateManyInput[], lines: [] as Prisma.DepositLineCreateManyInput[], readings: [] as Prisma.ReadingCreateManyInput[], moves: [] as Prisma.StockMoveCreateManyInput[],
+    lots: new Map<string, Prisma.StockLotCreateManyInput>(), uses: [] as Prisma.LotUseCreateManyInput[], savings: [] as Prisma.SavingsMoveCreateManyInput[], orders: [] as Prisma.OrderCreateManyInput[], orderItems: [] as Prisma.OrderItemCreateManyInput[],
+    shipments: [] as Prisma.ShipmentCreateManyInput[], shipItems: [] as Prisma.ShipmentItemCreateManyInput[], flags: [] as Prisma.FlagCreateManyInput[], opnames: [] as Prisma.OpnameCreateManyInput[], checks: [] as Prisma.QualityCheckCreateManyInput[],
+  };
+  const audit: { at: Date; actorId: string; action: string; objectType: string; objectId: string; after: Prisma.InputJsonValue }[] = [];
+  let readingId = 0n;
+  const seq = new Map<string, number>();
+  const read = (u: U, value: number, kind: "BERAT" | "KADAR_AIR", usedBy: Prisma.ReadingCreateManyInput["usedBy"], t: number) => {
+    const s = (seq.get(u.scale!.id) ?? 0) + 1;
+    seq.set(u.scale!.id, s);
+    R.readings.push({ id: ++readingId, stationId: u.scale!.id, seq: s, kind, value, measuredAt: new Date(t - 4000), receivedAt: new Date(t - 3000), usedBy, usedAt: new Date(t) });
+    return readingId;
+  };
+  const weigh = (u: U, g: number, usedBy: Prisma.ReadingCreateManyInput["usedBy"], t: number) => {
+    const cap = u.type === "BANK_SAMPAH" ? 150_000 : 1_000_000;
+    if (u.scale && g <= cap && chance(u.scale.use)) return { weightSource: "TIMBANGAN" as const, readingId: read(u, g, "BERAT", usedBy, t) };
+    return { weightSource: "DIKETIK" as const, readingId: null };
+  };
+  type Src = "TIMBANGAN" | "DIKETIK";
+  const move = (s: S, kind: Prisma.StockMoveCreateManyInput["kind"], delta: number, src: Src, t: number, ref: { type: string; id: string; code?: string | null }) => {
+    s.stock += delta;
+    if (s.stock < 0) throw new Error("stok simulasi negatif");
+    R.moves.push({ unitId: s.u.id, materialCode: s.code, kind, deltaG: delta, balanceG: s.stock, weightSource: src, refType: ref.type, refId: ref.id, refCode: ref.code ?? null, actorId: s.u.actor, at: new Date(t) });
+  };
+  const inflow = (s: S, g: number, src: Src, t: number, link: { depositLineId?: string; parentItemId?: string }) => {
+    const lot = { id: id(), g };
+    s.lots.push(lot);
+    R.lots.set(lot.id, { id: lot.id, unitId: s.u.id, materialCode: s.code, initialG: g, remainingG: g, weightSource: src, at: new Date(t), ...link });
+  };
+  const outflow = (s: S, g: number, t: number, link: { shipmentItemId?: string; opnameId?: string }) => {
+    let left = g;
+    while (left > 0) {
+      const l = s.lots[0];
+      const take = Math.min(left, l.g);
+      l.g -= take;
+      left -= take;
+      R.lots.get(l.id)!.remainingG = l.g;
+      R.uses.push({ id: id(), lotId: l.id, grams: take, at: new Date(t), ...link });
+      if (l.g === 0) s.lots.shift();
+    }
   };
 
-  // Barang terjual minggu lalu (pesanan selesai) dipasang lebih dulu.
-  const pengepul = "pengepul@neraca.lab";
-  const recycler = "recycler@neraca.lab";
-  const buyerUnit: Record<string, string> = { [pengepul]: unitIds.get("PG-SDA-01")!, [recycler]: unitIds.get("RC-SDA-01")! };
-  const sold: { unit: string; station: string; email: string; buyer: string; cats: Cat[]; daysAgo: number; drift: number[] }[] = [
-    { unit: "TPS3R-SDA-01", station: "TPS-01", email: "tps@neraca.lab", buyer: pengepul, cats: ["LOGAM", "HDPE"], daysAgo: 7, drift: [-0.004, -0.006] },
-    { unit: "BS-SDA-02", station: "BS-02", email: "bs2@neraca.lab", buyer: recycler, cats: ["HDPE", "HDPE"], daysAgo: 3, drift: [-0.008, -0.042] },
-  ];
-  for (const s of sold) {
-    const listedAt = new Date(now - (s.daysAgo + 2) * DAY);
-    const items: Awaited<ReturnType<typeof list>>[] = [];
-    for (const c of s.cats) items.push(await list(s.unit, s.station, s.email, c, listedAt));
-    const orderedAt = new Date(now - s.daysAgo * DAY - 6 * 3_600_000);
-    const [order] = await withTx((tx, audit) =>
-      checkout(tx, audit, { actor: actorOf(s.buyer), userId: userIds.get(s.buyer)!, buyerUnitId: buyerUnit[s.buyer], qrs: items.map((i) => i.qrCode), plans: {}, at: orderedAt }),
-    );
-    await withTx((tx, audit) => acceptOrder(tx, audit, { actor: actorOf(s.email), unitId: unitIds.get(s.unit)!, code: order.code, at: new Date(orderedAt.getTime() + 2 * 3_600_000) }));
-    const pickAt = new Date(now - s.daysAgo * DAY + 3 * 3_600_000);
-    for (const [k, it] of items.entries()) {
-      const rid = await reading(s.station, Math.round(it.initialWeightG * (1 + s.drift[k])), new Date(pickAt.getTime() + k * 90_000));
-      await withTx((tx, audit) =>
-        weighOrderItem(tx, audit, { actor: actorOf(s.email), userId: userIds.get(s.email)!, unitId: unitIds.get(s.unit)!, code: order.code, qr: it.qrCode, readingId: rid, at: new Date(pickAt.getTime() + k * 90_000), skipFreshness: true }),
-      );
+  // ---------- nasabah ----------
+  type C = { id: string; unit: U; savings: number; joined: number; weight: number };
+  const people = new Map<string, C[]>();
+  for (const u of suppliers.filter((x) => x.customers)) {
+    const list: C[] = [];
+    for (let n = 1; n <= u.customers!; n++) {
+      const c = { id: id(), unit: u, savings: 0, joined: n < u.customers! * 0.7 ? start - 3 * DAY : start + rnd() * (DAYS - 10) * DAY, weight: between(0.3, 2.2) };
+      R.customers.push({ id: c.id, unitId: u.id, number: n, name: `${FIRST[int(FIRST.length)]} ${LAST[int(LAST.length)]}`, phone: chance(0.7) ? `0800-2${String(100 + int(900))}-${String(100 + int(900))}` : null, joinedAt: new Date(c.joined) });
+      list.push(c);
     }
-    await withTx((tx, audit) => completeOrder(tx, audit, { actor: actorOf(s.email), unitId: unitIds.get(s.unit)!, code: order.code, at: new Date(pickAt.getTime() + 5 * 60_000) }));
+    people.set(u.id, list);
   }
+  const save = (c: C, kind: "SETOR" | "TARIK", rp: number, t: number, depositId?: string) => {
+    c.savings += rp;
+    R.savings.push({ customerId: c.id, kind, deltaRp: rp, balanceRp: c.savings, depositId: depositId ?? null, actorId: c.unit.actor, at: new Date(t) });
+  };
 
-  // Barang yang sedang dijual: dipasang 0–6 hari terakhir.
-  const listed = new Map<string, { qr: string; cat: Cat }[]>();
-  let n = 0;
-  for (const [unit, station, email, cats] of STORE_PLAN) {
-    const rows: { qr: string; cat: Cat }[] = [];
-    for (const cat of cats) {
-      const at = new Date(now - Math.floor((0.15 + rand() * 6) * DAY));
-      const b = await list(unit, station, email, cat, at, { lowCv: n % 11 === 7 });
-      rows.push({ qr: b.qrCode, cat });
-      n++;
+  // ---------- kejadian ----------
+  type Ev = { t: number; run: () => void };
+  const heap: Ev[] = [];
+  const at = (t: number, run: () => void) => {
+    let i = heap.push({ t, run }) - 1;
+    while (i > 0) {
+      const p = (i - 1) >> 1;
+      if (heap[p].t <= heap[i].t) break;
+      [heap[p], heap[i]] = [heap[i], heap[p]];
+      i = p;
     }
-    listed.set(unit, rows);
-  }
-
-  // Pesanan berjalan: siap diambil, menunggu konfirmasi, dan satu yang dibatalkan pembeli.
-  const pick = (unit: string, cat: Cat) => {
-    const rows = listed.get(unit)!;
-    const i = rows.findIndex((r) => r.cat === cat);
-    return rows.splice(i, 1)[0].qr;
   };
-  const ready = await withTx((tx, audit) =>
-    checkout(tx, audit, {
-      actor: actorOf(pengepul),
-      userId: userIds.get(pengepul)!,
-      buyerUnitId: buyerUnit[pengepul],
-      qrs: [pick("BS-SDA-01", "PET_BENING"), pick("BS-SDA-01", "KARDUS_KERTAS")],
-      plans: { [unitIds.get("BS-SDA-01")!]: { pickupDate: new Date(now + DAY), note: "Ambil pakai pikap sekitar jam 10 pagi." } },
-      at: new Date(now - 20 * 3_600_000),
-    }),
-  );
-  await withTx((tx, audit) => acceptOrder(tx, audit, { actor: actorOf("bs1@neraca.lab"), unitId: unitIds.get("BS-SDA-01")!, code: ready[0].code, at: new Date(now - 18 * 3_600_000) }));
-  await withTx((tx, audit) =>
-    checkout(tx, audit, {
-      actor: actorOf(recycler),
-      userId: userIds.get(recycler)!,
-      buyerUnitId: buyerUnit[recycler],
-      qrs: [pick("TPS3R-SDA-04", "HDPE")],
-      plans: { [unitIds.get("TPS3R-SDA-04")!]: { pickupDate: new Date(now + 2 * DAY), note: null } },
-      at: new Date(now - 2 * 3_600_000),
-    }),
-  );
-  const cancelled = await withTx((tx, audit) =>
-    checkout(tx, audit, { actor: actorOf(pengepul), userId: userIds.get(pengepul)!, buyerUnitId: buyerUnit[pengepul], qrs: [listed.get("BS-SDA-04")![0].qr], plans: {}, at: new Date(now - 3 * DAY) }),
-  );
-  await withTx((tx, audit) =>
-    cancelOrder(tx, audit, { actor: actorOf(pengepul), code: cancelled[0].code, by: { buyerUnitId: buyerUnit[pengepul] }, reason: "Truk sedang diperbaiki, belum bisa mengambil minggu ini.", at: new Date(now - 2.5 * DAY) }),
-  );
-
-  // Keranjang pembeli pengepul berisi dua barang dari toko berbeda.
-  await addToCart(userIds.get(pengepul)!, [listed.get("TPS3R-SDA-02")![0].qr, listed.get("TPS3R-SDA-03")!.find((r) => r.cat === "LOGAM")!.qr]);
-  console.log(`  ${n} barang dijual di ${STORE_PLAN.length} toko, 5 pesanan contoh`);
-}
-
-/** Pembantu seed pasar: bacaan timbangan berurutan per stasiun, dan pasang satu karung lengkap dengan foto. */
-function marketKit(unitIds: Map<string, string>, userIds: Map<string, string>, rand: () => number) {
-  const seqs = new Map<string, number>();
-  const reading = async (stationId: string, weightG: number, at: Date) => {
-    const station = await prisma.station.findUniqueOrThrow({ where: { id: stationId } });
-    const last = seqs.get(stationId) ?? (await prisma.reading.findFirst({ where: { stationId }, orderBy: { seq: "desc" } }))?.seq ?? 0;
-    const seq = last + 1;
-    seqs.set(stationId, seq);
-    const [r] = await ingestReadings(station, [{ station_id: stationId, seq, weight_g: weightG, measured_at: at.toISOString(), stable: true, fw: "0.3.1" }], { receivedAt: at, testRunId: null });
-    return BigInt(r.readingId!);
+  const pop = () => {
+    const top = heap[0];
+    const last = heap.pop()!;
+    if (heap.length) {
+      heap[0] = last;
+      for (let i = 0; ; ) {
+        const l = 2 * i + 1;
+        let m = i;
+        if (l < heap.length && heap[l].t < heap[m].t) m = l;
+        if (l + 1 < heap.length && heap[l + 1].t < heap[m].t) m = l + 1;
+        if (m === i) break;
+        [heap[m], heap[i]] = [heap[i], heap[m]];
+        i = m;
+      }
+    }
+    return top;
   };
-  const actorOf = (email: string): Actor => ({ type: "USER", id: userIds.get(email)! });
-  const others = MATERIALS.map((m) => m.code);
 
-  const list = async (unit: string, station: string, email: string, cat: Cat, at: Date, opts: { photo: string; lowCv?: boolean; priceFactor?: number }) => {
-    const file = path.resolve("public/foto/barang", `${opts.photo}.webp`);
-    const buf = readFileSync(file);
-    const p1 = opts.lowCv ? 0.45 + rand() * 0.15 : 0.82 + rand() * 0.15;
-    const alt = others.filter((c) => c !== cat);
-    const second = alt[Math.floor(rand() * alt.length)];
-    const top = opts.lowCv
-      ? [{ label: second, p: +(p1 + 0.04).toFixed(3) }, { label: cat, p: +p1.toFixed(3) }]
-      : [{ label: cat, p: +p1.toFixed(3) }, { label: second, p: +((1 - p1) * 0.7).toFixed(3) }];
-    const photo = await prisma.photo.create({
-      data: {
-        path: `/foto/barang/${opts.photo}.webp`,
-        sha256: createHash("sha256").update(buf).digest("hex"),
-        phash: await phashFromBuffer(buf),
-        cvTop: top,
-        modelVersion: "contoh-seed",
-        cvLatencyMs: 180 + Math.floor(rand() * 220),
-        uploadedById: userIds.get(email)!,
-        createdAt: at,
-      },
+  const deposit = (u: U, t: number, source: "NASABAH" | "HASIL_PILAH" | "BELI_LUAR", lines: { m: MaterialCode; g: number }[], c?: C, label?: string) => {
+    const depId = id(), depCode = code("STR", 6);
+    const pay = source === "NASABAH" ? (c ? (chance(0.86) ? "TABUNGAN" : chance(0.7) ? "TUNAI" : "TANPA") : "TUNAI") : source === "BELI_LUAR" ? "TUNAI" : "TANPA";
+    const rows = lines.map((l) => {
+      const s = st(u, l.m);
+      const w = weigh(u, l.g, "SETORAN", t);
+      const price = pay === "TANPA" ? 0 : round50(s.buy * drift(l.m, t));
+      return { id: id(), depositId: depId, materialCode: l.m, weightG: l.g, ...w, priceRp: price, valueRp: Math.round((l.g * price) / 1000) };
     });
-    const [lo, hi] = WEIGHT_RANGE[cat];
-    const weight = Math.round((lo + rand() * (hi - lo)) / 5) * 5;
-    const grade: Grade = cat === "LAINNYA" ? (rand() < 0.7 ? "C" : "B") : rand() < 0.42 ? "A" : rand() < 0.8 ? "B" : "C";
-    const rid = await reading(station, weight, at);
-    const price = Math.round((suggestPrice(cat, grade) * (opts.priceFactor ?? 1) * (0.94 + rand() * 0.14)) / 50) * 50;
-    return withTx((tx, audit) =>
-      createListing(tx, audit, {
-        actor: actorOf(email),
-        userId: userIds.get(email)!,
-        unitId: unitIds.get(unit)!,
-        readingId: rid,
-        photoId: photo.id,
-        categoryCode: cat,
-        grade,
-        priceRpPerKg: price,
-        flowStartedAt: new Date(at.getTime() - (25 + Math.floor(rand() * 30)) * 1000),
-        at,
-        skipFreshness: true,
-      }),
-    );
-  };
-  return { reading, actorOf, list };
-}
-
-// Pembeli dan jenis yang biasa mereka cari (bobot), untuk riwayat transaksi.
-const BUYER_PREFS: { email: string; unit: string; cats: [Cat, number][]; weight: number; maxItems: number }[] = [
-  { email: "pengepul@neraca.lab", unit: "PG-SDA-01", cats: [["KARDUS_KERTAS", 4], ["LOGAM", 3], ["PET_BENING", 2], ["LAINNYA", 1]], weight: 4, maxItems: 3 },
-  { email: "pembeli-pg-sda-02@neraca.lab", unit: "PG-SDA-02", cats: [["KARDUS_KERTAS", 3], ["LAINNYA", 2], ["PET_BERWARNA", 2], ["LOGAM", 2]], weight: 2, maxItems: 3 },
-  { email: "recycler@neraca.lab", unit: "RC-SDA-01", cats: [["HDPE", 5], ["PET_BERWARNA", 1]], weight: 3, maxItems: 3 },
-  { email: "pembeli-rc-mjk@neraca.lab", unit: "RC-MJK-01", cats: [["PET_BENING", 4], ["PET_BERWARNA", 2]], weight: 3, maxItems: 4 },
-  { email: "pembeli-rc-psr@neraca.lab", unit: "RC-PSR-01", cats: [["HDPE", 1]], weight: 1, maxItems: 4 },
-];
-
-// Selama 8 minggu harga bergerak pelan: botol bening dan plastik keras naik, kardus turun.
-const PRICE_DRIFT: Record<Cat, number> = { PET_BENING: 0.1, PET_BERWARNA: 0.04, HDPE: 0.07, KARDUS_KERTAS: -0.08, LOGAM: 0.03, LAINNYA: 0 };
-
-// Rata-rata jam sampai tiap toko (urutan STORE_PLAN) mengonfirmasi pesanan.
-const RESPOND_HOURS = [2, 5, 1.5, 8, 3, 12, 6, 2.5, 4, 18, 7];
-
-const REJECT_REASONS = ["Barang basah kena hujan, belum layak jual.", "Karung tertukar dengan setoran nasabah, sedang dipilah ulang.", "Stok sudah diambil pengepul langganan sebelum pesanan masuk."];
-const CANCEL_REASONS = ["Truk sedang diperbaiki.", "Gudang penuh minggu ini.", "Harga sudah tidak cocok dengan pabrik."];
-
-/**
- * Riwayat pasar 8 minggu ke belakang: pesanan selesai, ditolak toko, dan dibatalkan pembeli,
- * dengan harga yang bergerak, waktu konfirmasi yang berbeda per toko, dan selisih timbang ulang.
- * Hanya berjalan sekali (dilewati bila sudah ada pesanan berumur lebih dari dua minggu).
- */
-async function seedMarketHistory(unitIds: Map<string, string>, userIds: Map<string, string>) {
-  const DAY = 86_400_000;
-  const HOUR = 3_600_000;
-  const now = Date.now();
-  if ((await prisma.order.count({ where: { createdAt: { lt: new Date(now - 14 * DAY) } } })) > 0) return;
-  console.log("› Pasar: riwayat transaksi 8 minggu");
-  const rand = rng(20261029);
-  const kit = marketKit(unitIds, userIds, rand);
-  const pick = <T,>(items: [T, number][]): T => {
-    let r = rand() * items.reduce((a, [, w]) => a + w, 0);
-    for (const [v, w] of items) if ((r -= w) <= 0) return v;
-    return items[items.length - 1][0];
-  };
-  const photoFor = (cat: Cat) => {
-    const names = PHOTO_SETS[cat];
-    const n = names[Math.floor(rand() * names.length)];
-    return rand() < 0.5 ? n : `${n}b`;
-  };
-  const tally = { orders: 0, done: 0, rejected: 0, cancelled: 0, items: 0 };
-
-  for (let w = 8; w >= 1; w--) {
-    const count = Math.round(3 + (8 - w) * 0.55 + rand() * 2);
-    for (let k = 0; k < count; k++) {
-      const buyer = pick(BUYER_PREFS.map((b) => [b, b.weight] as [(typeof BUYER_PREFS)[number], number]));
-      const first = pick(buyer.cats);
-      const stores = STORE_PLAN.filter((s) => s[3].includes(first));
-      const storeIdx = STORE_PLAN.indexOf(stores[Math.floor(rand() * stores.length)] ?? STORE_PLAN[0]);
-      const [unit, station, email, storeCats] = STORE_PLAN[storeIdx];
-      const n = 1 + Math.floor(rand() * buyer.maxItems);
-      const cats: Cat[] = [first];
-      for (let i = 1; i < n; i++) {
-        const c = pick(buyer.cats);
-        cats.push(storeCats.includes(c) ? c : first);
-      }
-      let orderAt = now - w * 7 * DAY + rand() * 6.5 * DAY;
-      if (orderAt > now - 4 * DAY) orderAt = now - (4 + rand() * 2) * DAY;
-      const listedAt = orderAt - (0.2 + rand() * 3.5) * DAY;
-      const age = Math.min(1, (now - listedAt) / (56 * DAY));
-      const listed: Awaited<ReturnType<typeof kit.list>>[] = [];
-      for (const [i, c] of cats.entries()) {
-        listed.push(await kit.list(unit, station, email, c, new Date(listedAt + i * 240_000), { photo: photoFor(c), lowCv: rand() < 0.12, priceFactor: 1 - PRICE_DRIFT[c] * age }));
-      }
-      const sellerId = unitIds.get(unit)!;
-      const buyerId = unitIds.get(buyer.unit)!;
-      const [order] = await withTx((tx, audit) =>
-        checkout(tx, audit, { actor: kit.actorOf(buyer.email), userId: userIds.get(buyer.email)!, buyerUnitId: buyerId, qrs: listed.map((b) => b.qrCode), plans: {}, at: new Date(orderAt) }),
-      );
-      tally.orders++;
-      const fate = rand();
-      const acceptAt = orderAt + Math.max(0.2, RESPOND_HOURS[storeIdx] * (0.3 + rand() * 1.4)) * HOUR;
-      // Barang dari pesanan yang batal lalu dijual toko di luar aplikasi: ditarik dari pasar.
-      const withdrawAll = async () => {
-        for (const b of listed) await withTx((tx, audit) => withdrawListing(tx, audit, { actor: kit.actorOf(email), unitId: sellerId, qr: b.qrCode }));
-      };
-      if (fate < 0.05) {
-        await withTx((tx, audit) =>
-          cancelOrder(tx, audit, { actor: kit.actorOf(email), code: order.code, by: { sellerUnitId: sellerId }, reason: REJECT_REASONS[Math.floor(rand() * REJECT_REASONS.length)], at: new Date(acceptAt) }),
-        );
-        await withdrawAll();
-        tally.rejected++;
-        continue;
-      }
-      await withTx((tx, audit) => acceptOrder(tx, audit, { actor: kit.actorOf(email), unitId: sellerId, code: order.code, at: new Date(acceptAt) }));
-      if (fate < 0.11) {
-        await withTx((tx, audit) =>
-          cancelOrder(tx, audit, { actor: kit.actorOf(buyer.email), code: order.code, by: { buyerUnitId: buyerId }, reason: CANCEL_REASONS[Math.floor(rand() * CANCEL_REASONS.length)], at: new Date(acceptAt + (0.5 + rand() * 1.5) * DAY) }),
-        );
-        await withdrawAll();
-        tally.cancelled++;
-        continue;
-      }
-      let pickAt = acceptAt + (0.6 + rand() * 2.4) * DAY;
-      if (pickAt > now - 3 * HOUR) pickAt = now - (3 + rand() * 20) * HOUR;
-      for (const [i, b] of listed.entries()) {
-        // Umumnya susut sedikit (karung mengering, tutup terlepas); sesekali jauh lebih ringan.
-        const drift = rand() < 0.07 ? -(0.03 + rand() * 0.05) : (rand() - 0.65) * 0.022;
-        const at = new Date(pickAt + i * 100_000);
-        const rid = await kit.reading(station, Math.round(b.initialWeightG * (1 + drift)), at);
-        await withTx((tx, audit) =>
-          weighOrderItem(tx, audit, { actor: kit.actorOf(email), userId: userIds.get(email)!, unitId: sellerId, code: order.code, qr: b.qrCode, readingId: rid, at, skipFreshness: true }),
-        );
-        tally.items++;
-      }
-      await withTx((tx, audit) => completeOrder(tx, audit, { actor: kit.actorOf(email), unitId: sellerId, code: order.code, at: new Date(pickAt + listed.length * 100_000 + 4 * 60_000) }));
-      tally.done++;
+    const totalRp = rows.reduce((a, r) => a + r.valueRp, 0);
+    R.deposits.push({ id: depId, code: depCode, unitId: u.id, source, sourceLabel: label ?? null, customerId: c?.id ?? null, payMode: pay, totalG: rows.reduce((a, r) => a + r.weightG, 0), totalRp, actorId: u.actor, at: new Date(t) });
+    for (const r of rows) {
+      R.lines.push(r);
+      const s = st(u, r.materialCode);
+      move(s, "SETORAN", r.weightG, r.weightSource, t, { type: "DEPOSIT", id: depId, code: depCode });
+      inflow(s, r.weightG, r.weightSource, t, { depositLineId: r.id });
     }
+    if (pay === "TABUNGAN" && c) save(c, "SETOR", totalRp, t, depId);
+  };
+
+  const mixOf = (u: U) => {
+    const m = { ...MIX[u.type as "BANK_SAMPAH" | "TPS3R"], ...(u.mix ?? {}) };
+    return MATERIALS.map((x) => x.code).map((c) => [c, m[c]] as const);
+  };
+  const scheduleDeposits = (u: U, day: number) => {
+    const wd = new Date(day + WIB).getUTCDay();
+    if (!chance((u.days ?? [0, 0, 0, 0, 0, 0, 0])[wd])) return;
+    const trend = 0.86 + 0.28 * ((day - start) / (now - start));
+    const target = u.size! * trend * between(0.72, 1.3) * 1000;
+    const mix = mixOf(u);
+    if (u.type === "TPS3R") {
+      // Hasil pilah ditimbang dua kali sehari, sekarung demi sekarung.
+      for (const h of [10.5, 14.2]) {
+        const t = day + h * 3_600_000 + between(-20, 20) * 60_000;
+        at(t, () => deposit(u, t, "HASIL_PILAH", mix.filter(() => chance(0.86)).map(([m, w]) => ({ m, g: Math.max(1500, Math.round((target / 2) * w * between(0.6, 1.4) / 10) * 10) }))));
+      }
+      return;
+    }
+    const people_ = people.get(u.id)!.filter((c) => c.joined <= day);
+    let g = 0;
+    while (g < target) {
+      const t = day + between(8, 13.4) * 3_600_000;
+      const n = pickBy([1, 2, 3, 4], (x) => [0, 0.32, 0.38, 0.22, 0.08][x]);
+      const kinds = new Set<MaterialCode>();
+      while (kinds.size < n) kinds.add(pickBy(mix, ([, w]) => w)[0]);
+      const lines = [...kinds].map((m) => ({ m, g: Math.round((m === "KARDUS" ? between(2, 14) : m === "LOGAM" ? between(0.4, 4) : between(0.6, 7)) * 100) * 10 }));
+      g += lines.reduce((a, l) => a + l.g, 0);
+      const c = chance(0.95) ? pickBy(people_, (x) => x.weight) : undefined;
+      at(t, () => deposit(u, t, "NASABAH", lines, c));
+    }
+  };
+
+  const factoryFor = (m: MaterialCode) => factories.find((f) => wants[f.code].includes(m))!;
+  const doneOrders: { code: string; seller: U; buyer: U }[] = [];
+  const order = (seller: U, buyer: U, m: MaterialCode, g: number, t: number) => {
+    const s = st(seller, m);
+    s.reserved += g;
+    const o: Prisma.OrderCreateManyInput = { id: id(), code: code("PSN", 6), buyerId: buyer.id, sellerId: seller.id, status: "MENUNGGU", goodsRp: 0, feeRp: 0, createdById: buyer.actor, createdAt: new Date(t) };
+    const price = round50(s.sell * drift(m, t));
+    o.goodsRp = Math.round((g * price) / 1000);
+    o.feeRp = Math.round((o.goodsRp * DEFAULT_RULES.serviceFeeBp) / 10_000);
+    const oi: Prisma.OrderItemCreateManyInput = { id: id(), orderId: o.id!, materialCode: m, weightG: g, reservedG: g, priceRp: price };
+    R.orders.push(o);
+    R.orderItems.push(oi);
+    const tDecide = t + between(0.6, seller.care! > 0.9 ? 7 : 22) * 3_600_000;
+    at(tDecide, () => {
+      o.decidedAt = new Date(tDecide);
+      o.decidedById = seller.actor;
+      if (chance(seller.care! > 0.9 ? 0.02 : 0.09)) {
+        s.reserved -= g;
+        Object.assign(o, { status: "DITOLAK", closedAt: new Date(tDecide), closeReason: ["Stok sudah dijanjikan ke pembeli lain", "Material masih basah, tunggu kering", "Gudang tutup minggu ini"][int(3)] });
+        oi.reservedG = 0;
+        return;
+      }
+      const sh: Prisma.ShipmentCreateManyInput = { id: id(), code: code("CS", 8), orderId: o.id!, status: "SIAP", createdAt: new Date(tDecide) };
+      const it: Prisma.ShipmentItemCreateManyInput = { id: id(), shipmentId: sh.id!, materialCode: m, orderedG: g };
+      o.status = "DISETUJUI";
+      R.shipments.push(sh);
+      R.shipItems.push(it);
+      const dayAfter = Math.floor((tDecide + WIB) / DAY) * DAY - WIB + DAY * (chance(0.8) ? 1 : 2);
+      const tSend = dayAfter + between(8.5, 13) * 3_600_000;
+      at(tSend, () => {
+        const sent = Math.min(s.stock - (s.reserved - g), Math.round((g * between(0.985, 1.02)) / 100) * 100);
+        const w = weigh(seller, sent, "KIRIM", tSend);
+        s.reserved -= g;
+        oi.reservedG = 0;
+        move(s, "KIRIM", -sent, w.weightSource, tSend, { type: "SHIPMENT", id: sh.id!, code: sh.code });
+        outflow(s, sent, tSend, { shipmentItemId: it.id });
+        Object.assign(it, { sentG: sent, sentSource: w.weightSource, sentReadingId: w.readingId });
+        Object.assign(sh, { status: "DIKIRIM", sentAt: new Date(tSend), sentById: seller.actor, vehicle: `L ${1000 + int(8999)} ${"ABCDEFGHJKLMNP"[int(14)]}${"ABCDEFGHJKLMNP"[int(14)]}` });
+        o.status = "DIKIRIM";
+        const tRecv = tSend + between(1.2, 4.5) * 3_600_000;
+        at(tRecv, () => {
+          // Kardus menguap di jalan; pengirim yang mengetik berat lebih sering meleset.
+          const sloppy = w.weightSource === "DIKETIK" ? 0.013 : 0.0035;
+          let rel = (m === "KARDUS" ? -0.013 : -0.003) + normal() * sloppy;
+          if (chance(seller.care! > 0.9 ? 0.012 : 0.09)) rel -= between(0.035, 0.09);
+          const recv = Math.max(100, Math.round((sent * (1 + rel)) / 10) * 10);
+          const wr = weigh(buyer, recv, "TERIMA", tRecv);
+          const gapBp = gapBasisPoints(sent, recv), limit = material(m).toleranceBp, flagged = overTolerance(gapBp, limit);
+          const sad = chance((1 - s.clean) * 0.22) ? ["Banyak botol masih berisi cairan", "Tercampur plastik lain", "Kardus lembap di bagian bawah", "Label dan tutup belum dilepas"][m === "KARDUS" ? 2 : int(2) * (m === "PET_BENING" ? 3 : 1)] : null;
+          Object.assign(it, { receivedG: recv, receivedSource: wr.weightSource, receivedReadingId: wr.readingId, gapBp, flagged, complaint: sad });
+          const b = st(buyer, m);
+          move(b, "TERIMA", recv, wr.weightSource, tRecv, { type: "SHIPMENT", id: sh.id!, code: sh.code });
+          inflow(b, recv, wr.weightSource, tRecv, { parentItemId: it.id });
+          b.clean = b.clean * 0.8 + s.clean * 0.2;
+          Object.assign(sh, { status: "DITERIMA", receivedAt: new Date(tRecv), receivedById: buyer.actor });
+          Object.assign(o, { status: "SELESAI", finalRp: Math.round((recv * price) / 1000), closedAt: new Date(tRecv) });
+          const age = now - tRecv;
+          const state_ = age > 21 * DAY ? "SELESAI" : age > 9 * DAY ? "DITINJAU" : "BARU";
+          const handled = state_ === "BARU" ? {} : { handledById: seller.actor, handledAt: new Date(tRecv + 2 * DAY), note: state_ === "SELESAI" ? ["Timbang ulang bersama, selisih dari kadar air", "Pemasok mengganti kekurangannya", "Timbangan pemasok dikalibrasi ulang"][int(3)] : "Menunggu jawaban pemasok" };
+          if (flagged) R.flags.push({ kind: "SELISIH_BERAT", status: state_, unitId: seller.id, materialCode: m, shipmentItemId: it.id, valueBp: gapBp, limitBp: limit, message: `Resi ${sh.code}: ${material(m).short} dikirim ${kg(sent, 1)} kg, diterima ${kg(recv, 1)} kg (${gapText(gapBp)})`, createdAt: new Date(tRecv), ...handled });
+          if (sad) R.flags.push({ kind: "KELUHAN_MUTU", status: state_, unitId: seller.id, materialCode: m, shipmentItemId: it.id, message: `Resi ${sh.code}: ${sad}`, createdAt: new Date(tRecv), ...handled });
+          doneOrders.push({ code: sh.code, seller, buyer });
+          for (const [t2, a, action] of [[tDecide, seller, "pesanan.disetujui"], [tSend, seller, "resi.dikirim"], [tRecv, buyer, "resi.diterima"]] as const) if (now - t2 < 40 * DAY) audit.push({ at: new Date(t2), actorId: a.actor, action, objectType: action.startsWith("resi") ? "SHIPMENT" : "ORDER", objectId: action.startsWith("resi") ? sh.id! : o.id!, after: { resi: sh.code } });
+        });
+      });
+    });
+  };
+
+  const trade = (day: number) => {
+    // Pesanan berhenti dua hari sebelum hari ini supaya tidak ada kiriman menggantung.
+    if (day > today0 - 3 * DAY || new Date(day + WIB).getUTCDay() === 0) return;
+    for (const u of suppliers) {
+      for (const m of MATERIALS) {
+        const s = st(u, m.code);
+        const t = day + between(9, 16) * 3_600_000;
+        const min = { PET_BENING: 90, PET_WARNA: 50, HDPE: 60, KARDUS: 140, LOGAM: 30, PLASTIK_CAMPUR: 90 }[m.code] * 1000 * (u.type === "TPS3R" ? 2.1 : 1);
+        at(t, () => {
+          const free = s.stock - s.reserved;
+          if (free < min || !chance(0.2 + Math.min(0.5, (free / min - 1) * 0.12))) return;
+          const g = Math.round((free * between(0.45, 0.88)) / 5000) * 5000;
+          if (g < 10_000) return;
+          const direct = g >= 160_000 && chance(0.55);
+          const buyer = direct ? factoryFor(m.code) : pickBy(collectors, (c) => 1 / (3 + roadKm(u, c)));
+          order(u, buyer, m.code, g, t);
+        });
+      }
+    }
+    for (const c of collectors) {
+      if (chance(0.17)) {
+        const t = day + between(8, 15) * 3_600_000;
+        const m = MATERIALS[int(MATERIALS.length)].code;
+        at(t, () => deposit(c, t, "BELI_LUAR", [{ m, g: Math.round(between(15, 75)) * 1000 }], undefined, ["Pengumpul keliling", "Toko grosir", "Pasar tradisional", "Percetakan"][int(4)]));
+      }
+      for (const m of MATERIALS) {
+        const s = st(c, m.code);
+        const t = day + between(9, 15) * 3_600_000;
+        at(t, () => {
+          const free = s.stock - s.reserved;
+          if (free < (m.code === "LOGAM" ? 90_000 : 380_000) || !chance(0.24)) return;
+          order(c, factoryFor(m.code), m.code, Math.round((free * between(0.6, 0.92)) / 10_000) * 10_000, t);
+        });
+      }
+    }
+  };
+
+  const BRANDS = ["Merek A", "Merek B", "Merek C", "Merek D", "Merek E"];
+  const shares = (names: string[]) => {
+    const w = names.map((_, i) => between(0.6, 1.4) / (i + 1.2));
+    const sum = w.reduce((a, b) => a + b, 0);
+    let left = 100;
+    return names.map((name, i) => {
+      const share = i === names.length - 1 ? left : Math.round((w[i] / sum) * 100);
+      left -= share;
+      return { name, share };
+    }).sort((a, b) => b.share - a.share);
+  };
+  const COLORS: Partial<Record<MaterialCode, string[]>> = { PET_BENING: ["bening", "kebiruan"], PET_WARNA: ["hijau", "biru", "cokelat"], HDPE: ["putih", "biru", "merah"], PLASTIK_CAMPUR: ["campur", "bening"] };
+  const profile = new Map<string, Partial<Prisma.StockCreateManyInput>>();
+  const check = (s: S, t: number) => {
+    if (s.stock < 15_000) return;
+    const clean = Math.round(Math.min(98, Math.max(40, s.clean * 100 + normal() * 3)));
+    const engine = chance(0.62) ? "GEMINI" : chance(0.7) ? "LOKAL" : "MANUAL";
+    const tier = tierFor(clean, DEFAULT_RULES);
+    const moist = s.moisture !== null ? Math.round(Math.max(5, s.moisture + normal() * 1.3) * 10) / 10 : null;
+    const viaSensor = moist !== null && Boolean(s.u.scale?.moisture);
+    const brands = engine === "GEMINI" && s.code !== "KARDUS" ? shares(BRANDS.slice(0, 3 + int(3))) : [];
+    const colors = COLORS[s.code] ? shares(COLORS[s.code]!) : [];
+    const mrid = viaSensor ? read(s.u, Math.round(moist! * 100), "KADAR_AIR", "KUALITAS", t) : null;
+    const row: Prisma.QualityCheckCreateManyInput = { id: id(), unitId: s.u.id, materialCode: s.code, status: "SELESAI", engine, model: engine === "MANUAL" ? null : "contoh", tier, cleanPct: clean, moisturePct: moist, moistureSource: moist === null ? null : viaSensor ? "TIMBANGAN" : "DIKETIK", moistureReadingId: mrid, brands, colors, itemCount: 14 + int(40), stockG: s.stock, actorId: s.u.actor, startedAt: new Date(t - 90_000), finishedAt: new Date(t), latencyMs: engine === "MANUAL" ? null : 900 + int(2600), corrected: chance(0.14) };
+    R.checks.push(row);
+    profile.set(`${s.u.id}|${s.code}`, { tier, cleanPct: clean, moisturePct: moist, brands, colors, qualityAt: new Date(t) });
+  };
+  const opname = (s: S, t: number) => {
+    if (s.stock < 20_000 || s.reserved > 0) return;
+    const big = chance(s.u.care! > 0.9 ? 0.02 : 0.1);
+    const rel = big ? -between(0.06, 0.12) : s.code === "KARDUS" ? -between(0.004, 0.02) : -between(0, 0.007);
+    const counted = Math.max(1000, Math.round((s.stock * (1 + rel)) / 100) * 100);
+    const delta = counted - s.stock;
+    if (delta >= 0) return;
+    const before = s.stock;
+    const w = weigh(s.u, counted, "OPNAME", t);
+    const op: Prisma.OpnameCreateManyInput = { id: id(), unitId: s.u.id, materialCode: s.code, beforeG: before, countedG: counted, deltaG: delta, ...w, reason: s.code === "KARDUS" ? "MENGERING" : big ? "SALAH_CATAT" : "SUSUT", actorId: s.u.actor, at: new Date(t) };
+    R.opnames.push(op);
+    move(s, "OPNAME", delta, w.weightSource, t, { type: "OPNAME", id: op.id! });
+    outflow(s, -delta, t, { opnameId: op.id });
+    const bp = Math.round((delta / before) * 10_000);
+    if (Math.abs(bp) > DEFAULT_RULES.opnameFlagBp && -delta >= DEFAULT_RULES.opnameFlagMinG) R.flags.push({ kind: "OPNAME_BESAR", status: now - t > 20 * DAY ? "SELESAI" : "BARU", unitId: s.u.id, materialCode: s.code, opnameId: op.id, valueBp: bp, limitBp: DEFAULT_RULES.opnameFlagBp, message: `Opname ${material(s.code).short}: tercatat ${kg(before)} kg, ditimbang ${kg(counted)} kg`, createdAt: new Date(t), ...(now - t > 20 * DAY ? { handledAt: new Date(t + 3 * DAY), handledById: s.u.actor, note: "Dua setoran tercatat ganda, sudah dikoreksi" } : {}) });
+    if (now - t < 40 * DAY) audit.push({ at: new Date(t), actorId: s.u.actor, action: "stok.opname", objectType: "OPNAME", objectId: op.id!, after: { deltaG: delta } });
+  };
+
+  for (let d = 0; d <= DAYS; d++) {
+    const day = start + d * DAY;
+    for (const u of suppliers) scheduleDeposits(u, day);
+    trade(day);
+    for (const u of [...suppliers, ...collectors]) for (const m of MATERIALS) {
+      if ((d + m.code.length * 3 + u.code.length) % 13 === 0) { const t = day + 14.6 * 3_600_000 + int(1800) * 1000; at(t, () => check(st(u, m.code), t)); }
+      if (u.type !== "PENGEPUL" && d > 12 && (d + m.code.length * 5 + u.name.length) % 31 === 0) { const t = day + 15.5 * 3_600_000 + int(1800) * 1000; at(t, () => opname(st(u, m.code), t)); }
+    }
+    if (d % 7 === 5) for (const list of people.values()) for (const c of list) if (chance(0.09)) { const t = day + between(9, 12) * 3_600_000; at(t, () => { if (c.savings >= 40_000) save(c, "TARIK", -Math.round((c.savings * between(0.3, 0.9)) / 5000) * 5000, t); }); }
   }
-  console.log(`  ${tally.orders} pesanan: ${tally.done} selesai (${tally.items} karung), ${tally.rejected} ditolak toko, ${tally.cancelled} dibatalkan pembeli`);
+  let last = 0;
+  while (heap.length && heap[0].t <= now - 60_000) {
+    const e = pop();
+    if (e.t < last) throw new Error("urutan kejadian kacau");
+    last = e.t;
+    e.run();
+  }
+
+  // ---------- tulis ----------
+  console.log("Menulis data contoh…");
+  await many("nasabah", R.customers, (c) => prisma.customer.createMany({ data: c }));
+  await many("setoran", R.deposits, (c) => prisma.deposit.createMany({ data: c }));
+  await many("pembacaan perangkat", R.readings, (c) => prisma.reading.createMany({ data: c }));
+  await prisma.$executeRawUnsafe(`SELECT setval(pg_get_serial_sequence('"Reading"', 'id'), ${readingId + 1n}, false)`);
+  await many("baris setoran", R.lines, (c) => prisma.depositLine.createMany({ data: c }));
+  await many("pesanan", R.orders, (c) => prisma.order.createMany({ data: c }));
+  await many("isi pesanan", R.orderItems, (c) => prisma.orderItem.createMany({ data: c }));
+  await many("resi", R.shipments, (c) => prisma.shipment.createMany({ data: c }));
+  await many("isi resi", R.shipItems, (c) => prisma.shipmentItem.createMany({ data: c }));
+  await many("opname", R.opnames, (c) => prisma.opname.createMany({ data: c }));
+  await many("bagian stok", [...R.lots.values()], (c) => prisma.stockLot.createMany({ data: c }));
+  await many("pemakaian stok", R.uses, (c) => prisma.lotUse.createMany({ data: c }));
+  await many("buku stok", R.moves, (c) => prisma.stockMove.createMany({ data: c }));
+  await many("buku tabungan", R.savings, (c) => prisma.savingsMove.createMany({ data: c }));
+  await many("peringatan", R.flags, (c) => prisma.flag.createMany({ data: c }));
+  await many("penilaian kualitas", R.checks, (c) => prisma.qualityCheck.createMany({ data: c }));
+  const balances = [...people.values()].flat().filter((c) => c.savings > 0);
+  if (balances.length) await prisma.$executeRawUnsafe(`UPDATE "Customer" c SET "savingsRp" = v.rp FROM (VALUES ${balances.map((c) => `('${c.id}', ${c.savings})`).join(",")}) AS v(id, rp) WHERE c.id = v.id`);
+  await prisma.stock.createMany({
+    data: [...state.values()].map((s) => {
+      const seller = s.u.type !== "RECYCLER";
+      const p = round50(s.sell * drift(s.code, now));
+      return { unitId: s.u.id, materialCode: s.code, stockG: s.stock, reservedG: s.reserved, sellPriceRp: seller ? p : null, buyPriceRp: s.u.type === "BANK_SAMPAH" || s.u.type === "PENGEPUL" ? round50(s.buy * drift(s.code, now)) : null, listed: seller, minOrderG: s.u.type === "BANK_SAMPAH" ? 10_000 : s.u.type === "TPS3R" ? 25_000 : 100_000, ...(profile.get(`${s.u.id}|${s.code}`) ?? {}) };
+    }),
+  });
+
+  // ---------- jejak perubahan berantai ----------
+  audit.sort((a, b) => +a.at - +b.at);
+  let prev = AUDIT_GENESIS;
+  const chain = audit.map((a) => {
+    const row = { actorType: "USER" as const, actorId: a.actorId, action: a.action, objectType: a.objectType, objectId: a.objectId, before: null, after: a.after, at: a.at };
+    const hash = hashRow(prev, rowContent(row));
+    const out = { ...row, before: undefined, prevHash: prev, hash };
+    prev = hash;
+    return out;
+  });
+  await many("jejak perubahan", chain, (c) => prisma.auditLog.createMany({ data: c as Prisma.AuditLogCreateManyInput[] }));
+
+  const bad = await prisma.$transaction((tx) => balanceIssues(tx));
+  if (bad.length) throw new Error(`Neraca tidak seimbang di ${bad.length} baris stok: ${JSON.stringify(bad[0])}`);
+  console.log("  Neraca stok seimbang.");
+  await finishDemo({ adminId: admin.id, passwordHash, unit: (c) => { const u = by(c); return { id: u.id, actor: u.actor, name: u.name }; } });
+  console.log(`Selesai dalam ${((Date.now() - t0) / 1000).toFixed(1)} detik. Masuk cepat tersedia di /masuk; kata sandi semua akun contoh ada di SEED_PASSWORD.`);
 }
 
 main()
   .catch((e) => {
-    console.error(e);
-    process.exit(1);
+    console.error(e instanceof Error ? e.message : e);
+    process.exitCode = 1;
   })
   .finally(() => prisma.$disconnect());
