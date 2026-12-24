@@ -1,5 +1,5 @@
 import type { TestKind } from "@prisma/client";
-import { prisma, Prisma, type Tx } from "./db";
+import { prisma, Prisma, txTimeout, type Tx } from "./db";
 import { AuditBuffer, verifyAuditChain, withTx } from "./audit";
 import { userActor, type SessionUser } from "./auth";
 import { randomCode } from "./codes";
@@ -31,7 +31,7 @@ class Rollback extends Error {
 /** Menjalankan fungsi di transaksi yang selalu dibatalkan. */
 async function dryRun<T>(fn: (tx: Tx) => Promise<T>): Promise<T> {
   try {
-    await prisma.$transaction(async (tx) => { throw new Rollback(await fn(tx)); }, { timeout: 60_000, maxWait: 15_000 });
+    await prisma.$transaction(async (tx) => { throw new Rollback(await fn(tx)); }, { timeout: txTimeout(60_000), maxWait: txTimeout(15_000) });
   } catch (e) {
     if (e instanceof Rollback) return e.value as T;
     throw e;

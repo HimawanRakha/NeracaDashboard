@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { prisma, type Tx } from "./db";
+import { prisma, txTimeout, type Tx } from "./db";
 import { canonicalJson, toJsonSafe } from "./json";
 import type { ActorType } from "@prisma/client";
 
@@ -103,7 +103,7 @@ export async function withTx<T>(fn: (tx: Tx, audit: AuditBuffer) => Promise<T>):
       await flushAudit(tx, audit.entries);
       return result;
     },
-    { maxWait: 15_000, timeout: 30_000 },
+    { maxWait: txTimeout(15_000), timeout: txTimeout(30_000) },
   );
 }
 

@@ -14,6 +14,8 @@ import { loadEnvFile } from "node:process";
 import bcrypt from "bcryptjs";
 import type { Prisma } from "@prisma/client";
 if (existsSync(".env")) loadEnvFile(".env");
+// Seed sering dijalankan dari laptop ke basis data jauh (Neon). Transaksinya diberi waktu lebih longgar.
+process.env.TX_TIMEOUT_MS ||= "300000";
 // Uji otomatis sengaja memancing penolakan basis data; galat yang diharapkan itu tidak perlu dicetak.
 if (!process.env.NODE_ENV) Object.assign(process.env, { NODE_ENV: "test" });
 import { prisma } from "../lib/db";
