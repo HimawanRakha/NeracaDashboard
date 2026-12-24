@@ -5,13 +5,13 @@ services:
     environment:
       POSTGRES_USER: neraca
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-neraca}
-      POSTGRES_DB: neraca
+      POSTGRES_DB: cyclesale
     ports:
       - "${DB_HOST_PORT:-5433}:5432"
     volumes:
       - db-data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U neraca -d neraca"]
+      test: ["CMD-SHELL", "pg_isready -U neraca -d cyclesale"]
       interval: 5s
       timeout: 3s
       retries: 20
@@ -25,29 +25,29 @@ services:
       db:
         condition: service_healthy
     environment:
-      DATABASE_URL: postgresql://neraca:${POSTGRES_PASSWORD:-neraca}@db:5432/neraca
-      AUTH_SECRET: ${AUTH_SECRET:-ganti-dengan-string-acak-32-bita-untuk-produksi}
+      DATABASE_URL: postgresql://neraca:${POSTGRES_PASSWORD:-neraca}@db:5432/cyclesale
+      AUTH_SECRET: ${AUTH_SECRET:?isi AUTH_SECRET di .env}
       AUTH_URL: ${AUTH_URL:-http://localhost:3000}
       AUTH_TRUST_HOST: "true"
       PHOTO_DIR: /data/photos
       MAX_PHOTO_MB: "8"
-      CV_MODEL_PATH: ./models/cv-v1.onnx
-      CV_LABELS_PATH: ./models/labels.json
-      CV_CONFIDENCE_MIN: "0.6"
-      DISPLAY_TZ: Asia/Jakarta
+      # Penilai foto sampel. Kosong berarti hanya model lokal di ./models, atau hitungan petugas.
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-}
+      CLIP_MODEL_PATH: ./models/clip-vision.onnx
+      CONTACT_EMAIL: ${CONTACT_EMAIL:-}
       # Masuk cepat tanpa kata sandi: mati di produksi kecuali diisi true (mis. server lab).
       QUICK_LOGIN: ${QUICK_LOGIN:-false}
     ports:
       - "3000:3000"
     volumes:
       - photo-data:/data/photos
-      # Model CV dari Colab: salin cv-v1.onnx dan labels.json ke ./models lalu jalankan ulang web.
+      # Model lokal: jalankan npm run model:unduh di laptop, lalu jalankan ulang web.
       - ./models:/app/models:ro
 
-  # Seed, simulator timbangan, dan skenario uji. Tidak ikut "up"; dijalankan sekali pakai:
+  # Data contoh dan simulator timbangan. Tidak ikut "up"; dijalankan sekali pakai:
   #   docker compose --profile tools run --rm tools npm run db:seed
-  #   docker compose --profile tools run --rm tools npm run sim -- --station BS-01 --scenario live
-  #   docker compose --profile tools run --rm tools npm run scenario -- all
+  #   docker compose --profile tools run --rm tools npm run sim -- --stasiun TB-01
   tools:
     profiles: ["tools"]
     build:
@@ -57,19 +57,14 @@ services:
       db:
         condition: service_healthy
     environment:
-      DATABASE_URL: postgresql://neraca:${POSTGRES_PASSWORD:-neraca}@db:5432/neraca
-      NERACA_URL: http://web:3000
+      DATABASE_URL: postgresql://neraca:${POSTGRES_PASSWORD:-neraca}@db:5432/cyclesale
+      CYCLESALE_URL: http://web:3000
       SEED_PASSWORD: ${SEED_PASSWORD:?isi SEED_PASSWORD di .env}
       PHOTO_DIR: /data/photos
       STATION_KEYS_FILE: /data/keys/station-keys.json
-      CV_MODEL_PATH: ./models/cv-v1.onnx
-      CV_LABELS_PATH: ./models/labels.json
-      DISPLAY_TZ: Asia/Jakarta
     volumes:
       - photo-data:/data/photos
       - station-keys:/data/keys
-      - ./out:/app/out
-      - ./models:/app/models:ro
 
 volumes:
   db-data:

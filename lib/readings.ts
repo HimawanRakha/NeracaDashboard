@@ -1,185 +1,133 @@
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
-import type { Reading, Station, UsedBy } from "@prisma/client";
+import type { Reading, ReadingKind, Station, UsedBy } from "@prisma/client";
 import { prisma, type Tx } from "./db";
 import { AppError, Errors } from "./errors";
-import { withTx, auditNow, type AuditBuffer } from "./audit";
-import { checkV5 } from "./rules/v5";
+import { auditNow, type AuditBuffer } from "./audit";
 
-/** Kontrak firmware: satu objek pembacaan. */
-export const readingSchema = z.object({
-  station_id: z.string().min(1).max(64),
-  seq: z.number().int().min(0).max(2_147_483_647),
-  weight_g: z.number().int(),
-  measured_at: z.string().datetime({ offset: true }).nullable().optional(),
-  stable: z.boolean(),
-  fw: z.string().max(32).optional(),
-});
+/**
+ * Kontrak perangkat: berat (weight_g) atau kadar air (moisture_pct).
+ * Kontrak berat sama dengan firmware lama, jadi timbangan yang sudah dirakit tetap jalan.
+ */
+export const readingSchema = z
+  .object({
+    station_id: z.string().min(1).max(64),
+    seq: z.number().int().min(0).max(2_147_483_647),
+    weight_g: z.number().int().optional(),
+    moisture_pct: z.number().min(0.1).max(100).optional(),
+    measured_at: z.string().datetime({ offset: true }).nullable().optional(),
+    stable: z.boolean(),
+    fw: z.string().max(32).optional(),
+  })
+  .refine((r) => (r.weight_g === undefined) !== (r.moisture_pct === undefined), { message: "Isi salah satu: weight_g atau moisture_pct" });
 export type ReadingInput = z.infer<typeof readingSchema>;
-
 export const readingsBodySchema = z.union([readingSchema, z.array(readingSchema).min(1).max(50)]);
 
-export type IngestResult = {
-  seq: number;
-  status: 200 | 201 | 400;
-  readingId?: string;
-  error?: { code: string; message: string };
-};
+export type IngestResult = { seq: number; status: 200 | 201 | 400; readingId?: string; error?: { code: string; message: string } };
 
-// Cache verifikasi kunci API agar bcrypt tidak dijalankan di setiap kiriman.
-const keyCache = new Map<string, string>();
+// Hasil cek kunci disimpan sebentar agar bcrypt tidak dijalankan di setiap kiriman.
+const keyCache = new Map<string, { id: string; at: number }>();
 const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 
-export function generateApiKey(stationId: string) {
-  const secret = createHash("sha256").update(`${stationId}:${crypto.randomUUID()}:${Date.now()}`).digest("base64url").slice(0, 32);
-  return `nrc_${secret}`;
+export function generateApiKey() {
+  return `csk_${randomBytes(24).toString("base64url")}`;
 }
 
-/** Memeriksa header Authorization: Bearer <kunci API stasiun>. */
 export async function authenticateStation(authHeader: string | null, stationId: string): Promise<Station> {
   const key = authHeader?.match(/^Bearer\s+(.+)$/i)?.[1]?.trim();
   if (!key) throw new AppError(401, "API_KEY_MISSING", "Header Authorization: Bearer <kunci API> wajib diisi");
   const station = await prisma.station.findUnique({ where: { id: stationId } });
-  if (!station) throw new AppError(401, "API_KEY_INVALID", "Kunci API atau station_id salah");
-  const cacheKey = sha(key);
-  if (keyCache.get(cacheKey) === station.id) return station;
-  const ok = await bcrypt.compare(key, station.apiKeyHash);
-  if (!ok) throw new AppError(401, "API_KEY_INVALID", "Kunci API atau station_id salah");
-  keyCache.set(cacheKey, station.id);
+  const wrong = () => new AppError(401, "API_KEY_INVALID", "Kunci API atau station_id salah");
+  if (!station || !station.active) throw wrong();
+  const cacheKey = sha(`${station.apiKeyHash}:${key}`);
+  const hit = keyCache.get(cacheKey);
+  if (hit && hit.id === station.id && Date.now() - hit.at < 10 * 60_000) return station;
+  if (!(await bcrypt.compare(key, station.apiKeyHash))) throw wrong();
+  keyCache.set(cacheKey, { id: station.id, at: Date.now() });
   return station;
 }
 
-/** Uji yang sedang berjalan untuk stasiun ini; pembacaannya otomatis ditandai testRunId. */
-async function runningTestFor(stationId: string): Promise<string | null> {
-  const run = await prisma.testRun.findFirst({
-    where: {
-      state: "RUNNING",
-      stationId,
-      kind: { in: ["SCALE_ACCURACY", "SCALE_STABILITY", "OFFLINE_QUEUE", "INTEGRATION"] },
-    },
-    orderBy: { startedAt: "desc" },
-    select: { id: true },
-  });
-  return run?.id ?? null;
+function reject(item: ReadingInput, station: Station): { code: string; message: string } | null {
+  if (item.moisture_pct !== undefined) return station.hasMoisture ? null : { code: "NO_MOISTURE_SENSOR", message: "Stasiun ini tidak terdaftar memiliki sensor kadar air" };
+  const g = item.weight_g!;
+  if (g <= 0) return { code: "WEIGHT_NOT_POSITIVE", message: "Berat harus lebih dari 0 gram" };
+  if (g > station.capacityG) return { code: "OVER_CAPACITY", message: `Berat ${g} g melebihi kapasitas timbangan ${station.capacityG} g` };
+  return null;
 }
 
-/**
- * Menyimpan pembacaan dari stasiun. Idempoten per (station_id, seq):
- * kiriman ulang dengan nomor urut yang sama dijawab 200 tanpa menggandakan data.
- */
-export async function ingestReadings(
-  station: Station,
-  items: ReadingInput[],
-  opts: { receivedAt?: Date; testRunId?: string | null } = {},
-): Promise<IngestResult[]> {
+/** Menyimpan pembacaan. Kiriman ulang dengan nomor urut yang sama dijawab 200 tanpa menggandakan data. */
+export async function ingestReadings(station: Station, items: ReadingInput[], opts: { receivedAt?: Date } = {}): Promise<IngestResult[]> {
   const results: IngestResult[] = [];
-  const testRunId = opts.testRunId !== undefined ? opts.testRunId : await runningTestFor(station.id);
   const actor = { type: "STATION" as const, id: station.id };
-
   for (const item of items) {
-    const v5 = checkV5(item.weight_g, station.capacityG);
-    if (v5) {
-      results.push({ seq: item.seq, status: 400, error: v5 });
-      await auditNow({
-        actor,
-        action: "reading.rejected",
-        objectType: "STATION",
-        objectId: station.id,
-        after: { rule: "V5", seq: item.seq, weightG: item.weight_g, capacityG: station.capacityG, code: v5.code },
-      });
+    const bad = reject(item, station);
+    if (bad) {
+      results.push({ seq: item.seq, status: 400, error: bad });
+      await auditNow({ actor, action: "pembacaan.ditolak", objectType: "STATION", objectId: station.id, after: { seq: item.seq, weightG: item.weight_g ?? null, moisture: item.moisture_pct ?? null, code: bad.code } });
       continue;
     }
-    const measuredAt = item.measured_at ? new Date(item.measured_at) : null;
-    const res = await withTx(async (tx, audit) => {
-      const inserted = await tx.$queryRaw<{ id: bigint }[]>`
-        INSERT INTO "Reading" ("stationId", "seq", "weightG", "measuredAt", "receivedAt", "stable", "testRunId")
-        VALUES (${station.id}, ${item.seq}, ${item.weight_g}, ${measuredAt}, ${opts.receivedAt ?? new Date()}, ${item.stable}, ${testRunId})
-        ON CONFLICT ("stationId", "seq") DO NOTHING
-        RETURNING id`;
-      if (inserted.length === 0) {
-        const existing = await tx.reading.findUnique({
-          where: { stationId_seq: { stationId: station.id, seq: item.seq } },
-          select: { id: true, weightG: true },
-        });
-        audit.push({
-          actor,
-          action: "reading.duplicate",
-          objectType: "READING",
-          objectId: existing?.id.toString() ?? "-",
-          after: { seq: item.seq, weightG: item.weight_g, storedWeightG: existing?.weightG ?? null },
-        });
-        return { seq: item.seq, status: 200 as const, readingId: existing?.id.toString() };
-      }
-      const id = inserted[0].id;
-      audit.push({
-        actor,
-        action: "reading.create",
-        objectType: "READING",
-        objectId: id.toString(),
-        after: { seq: item.seq, weightG: item.weight_g, measuredAt, stable: item.stable, fw: item.fw ?? null },
-      });
-      return { seq: item.seq, status: 201 as const, readingId: id.toString() };
+    const kind: ReadingKind = item.moisture_pct !== undefined ? "KADAR_AIR" : "BERAT";
+    const value = kind === "BERAT" ? item.weight_g! : Math.round(item.moisture_pct! * 100);
+    const inserted = await prisma.reading.createManyAndReturn({
+      data: [{ stationId: station.id, seq: item.seq, kind, value, stable: item.stable, measuredAt: item.measured_at ? new Date(item.measured_at) : null, receivedAt: opts.receivedAt ?? new Date() }],
+      skipDuplicates: true,
+      select: { id: true },
     });
-    results.push(res);
+    if (inserted.length === 0) {
+      const old = await prisma.reading.findUnique({ where: { stationId_seq: { stationId: station.id, seq: item.seq } }, select: { id: true } });
+      results.push({ seq: item.seq, status: 200, readingId: old?.id.toString() });
+    } else results.push({ seq: item.seq, status: 201, readingId: inserted[0].id.toString() });
   }
-
   const fw = items.find((i) => i.fw)?.fw;
-  await prisma.station.update({
-    where: { id: station.id },
-    data: { lastSeenAt: new Date(), ...(fw ? { firmware: fw } : {}) },
-  });
+  await prisma.station.update({ where: { id: station.id }, data: { lastSeenAt: new Date(), ...(fw ? { firmware: fw } : {}) } });
   return results;
 }
 
-/** Pembacaan stabil terbaru yang belum dipakai, maksimal `freshSec` detik sejak diterima server. */
-export async function latestReading(stationId: string, freshSec: number) {
-  const since = new Date(Date.now() - freshSec * 1000);
+/** Angka stabil terbaru yang belum dipakai. */
+export async function latestReading(stationId: string, freshSec: number, kind: ReadingKind = "BERAT") {
   return prisma.reading.findFirst({
-    where: { stationId, stable: true, usedBy: null, receivedAt: { gte: since } },
+    where: { stationId, kind, stable: true, usedBy: null, receivedAt: { gte: new Date(Date.now() - freshSec * 1000) } },
     orderBy: [{ receivedAt: "desc" }, { seq: "desc" }],
   });
 }
 
-/**
- * Mengunci pembacaan ke satu transaksi (V6). Hanya berhasil bila `usedBy` masih kosong;
- * nol baris berarti pembacaan sudah dipakai dan transaksi dibatalkan.
- */
-export async function consumeReading(
-  tx: Tx,
-  audit: AuditBuffer,
-  readingId: bigint,
-  usedBy: UsedBy,
-  opts: { unitId?: string | null; maxAgeSec?: number; actorId: string; actorType?: "USER" | "SYSTEM" },
-): Promise<Reading & { station: Station }> {
-  const reading = await tx.reading.findUnique({ where: { id: readingId }, include: { station: true } });
-  if (!reading) throw Errors.notFound("Pembacaan timbangan");
-  if (opts.unitId && reading.station.unitId !== opts.unitId) {
-    throw new AppError(403, "READING_OTHER_UNIT", "Pembacaan ini berasal dari stasiun unit lain");
-  }
-  if (!reading.stable) {
-    throw new AppError(422, "READING_UNSTABLE", "Pembacaan belum stabil. Tunggu angka di timbangan berhenti berubah.");
-  }
-  if (opts.maxAgeSec && Date.now() - reading.receivedAt.getTime() > opts.maxAgeSec * 1000) {
-    throw Errors.readingStale();
-  }
-  const updated = await tx.$queryRaw<{ id: bigint }[]>`
-    UPDATE "Reading" SET "usedBy" = ${usedBy}::"UsedBy", "usedAt" = now()
-    WHERE id = ${readingId} AND "usedBy" IS NULL
-    RETURNING id`;
-  if (updated.length === 0) throw Errors.readingUsed();
-  audit.push({
-    actor: { type: opts.actorType ?? "USER", id: opts.actorId },
-    action: "reading.use",
-    objectType: "READING",
-    objectId: readingId.toString(),
-    before: { usedBy: null },
-    after: { usedBy },
-  });
-  return { ...reading, usedBy, usedAt: new Date() };
+/** Mengunci satu pembacaan untuk satu catatan. Gagal bila sudah dipakai, terlalu lama, atau milik unit lain. */
+export async function consumeReading(tx: Tx, audit: AuditBuffer, readingId: bigint, usedBy: UsedBy, opts: { unitId: string; maxAgeSec: number; actorId: string; kind?: ReadingKind }): Promise<Reading> {
+  const r = await tx.reading.findUnique({ where: { id: readingId }, include: { station: true } });
+  if (!r) throw Errors.notFound("Pembacaan timbangan");
+  if (r.station.unitId !== opts.unitId) throw new AppError(403, "READING_OTHER_UNIT", "Pembacaan ini berasal dari timbangan unit lain");
+  if (r.kind !== (opts.kind ?? "BERAT")) throw Errors.unprocessable("READING_KIND", "Jenis pembacaan tidak cocok");
+  if (!r.stable) throw Errors.unprocessable("READING_UNSTABLE", "Angka belum stabil. Tunggu timbangan berhenti bergerak.");
+  if (Date.now() - r.receivedAt.getTime() > opts.maxAgeSec * 1000) throw Errors.readingStale();
+  const n = await tx.reading.updateMany({ where: { id: readingId, usedBy: null }, data: { usedBy, usedAt: new Date() } });
+  if (n.count === 0) throw Errors.readingUsed();
+  audit.push({ actor: { type: "USER", id: opts.actorId }, action: "pembacaan.dipakai", objectType: "READING", objectId: readingId.toString(), after: { usedBy, value: r.value } });
+  return r;
 }
 
-/** Waktu efektif pembacaan: jam stasiun bila tersinkron, selain itu waktu terima server (dengan penanda). */
-export function effectiveTime(r: Pick<Reading, "measuredAt" | "receivedAt">) {
-  return { at: r.measuredAt ?? r.receivedAt, clockSynced: r.measuredAt !== null };
+/** Berat dari timbangan (readingId) atau dari ketikan (weightG). Label sumber mengikuti asalnya. */
+export const weightInput = z.union([
+  z.object({ readingId: z.string().regex(/^\d+$/) }),
+  z.object({ weightG: z.number().int().positive().max(50_000_000) }),
+]);
+export type WeightInput = z.infer<typeof weightInput>;
+
+export async function resolveWeight(tx: Tx, audit: AuditBuffer, input: WeightInput, usedBy: UsedBy, opts: { unitId: string; maxAgeSec: number; actorId: string }) {
+  if ("readingId" in input) {
+    const r = await consumeReading(tx, audit, BigInt(input.readingId), usedBy, opts);
+    return { weightG: r.value, weightSource: "TIMBANGAN" as const, readingId: r.id };
+  }
+  return { weightG: input.weightG, weightSource: "DIKETIK" as const, readingId: null };
 }
+
+/** Timbangan utama milik unit beserta angka terbarunya, untuk layar meja setoran. */
+export async function unitScale(unitId: string, freshSec: number) {
+  const stations = await prisma.station.findMany({ where: { unitId, active: true }, orderBy: { lastSeenAt: { sort: "desc", nulls: "last" } } });
+  if (!stations.length) return null;
+  const s = stations[0];
+  const [weight, moisture] = await Promise.all([latestReading(s.id, freshSec), s.hasMoisture ? latestReading(s.id, freshSec, "KADAR_AIR") : null]);
+  const view = (r: Reading | null) => (r ? { id: r.id.toString(), value: r.value, ageSec: Math.max(0, Math.round((Date.now() - r.receivedAt.getTime()) / 1000)) } : null);
+  return { id: s.id, name: s.name, hasMoisture: s.hasMoisture, online: Boolean(s.lastSeenAt && Date.now() - s.lastSeenAt.getTime() < 90_000), weight: view(weight), moisture: view(moisture) };
+}
+

@@ -30,7 +30,7 @@ export class AuditBuffer {
   }
 }
 
-function rowContent(row: {
+export function rowContent(row: {
   actorType: string;
   actorId: string;
   action: string;

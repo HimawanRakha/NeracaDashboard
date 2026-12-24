@@ -1,15 +1,15 @@
 /*
- * NERACA — sketsa acuan stasiun timbang (ESP32 + HX711).
+ * CycleSale: sketsa acuan stasiun timbang (ESP32 + HX711, sensor kadar air bila ada).
  *
  * Menunjukkan kewajiban kontrak firmware/README.md:
  *   1. seq naik terus dan disimpan di flash (Preferences), tidak kembali ke nol setelah mati daya.
- *   2. Berat dikirim dalam gram bulat.
+ *   2. Berat dikirim dalam gram bulat, kadar air dalam persen dengan satu angka di belakang koma.
  *   3. measured_at UTC dari NTP, atau null bila jam belum tersinkron.
- *   4. Hanya bacaan stabil yang dikirim; setiap bacaan masuk antrean LittleFS dulu, lalu dikirim
- *      hingga 50 butir sekaligus. 201/200/400 → hapus dari antrean; 401 → tahan; 5xx → coba lagi dengan jeda bertambah.
+ *   4. Hanya bacaan stabil yang dikirim. Setiap bacaan masuk antrean LittleFS dulu, lalu dikirim
+ *      hingga 50 butir sekaligus. 201/200/400: hapus dari antrean. 401: tahan. 5xx: coba lagi dengan jeda bertambah.
  *
  * Pustaka: HX711 (bogde), bawaan inti ESP32 (WiFi, HTTPClient, LittleFS, Preferences).
- * Kalibrasi, pita stabil, dan pin disesuaikan dengan alat yang dirakit.
+ * Kalibrasi, pita stabil, dan pin disesuaikan dengan alat yang dirakit. Angka di sini hanya titik awal.
  */
 #include <WiFi.h>
 #include <HTTPClient.h>
@@ -19,7 +19,8 @@
 #include "HX711.h"
 #include "secrets.h"  // WIFI_SSID, WIFI_PASS, API_URL, API_KEY, STATION_ID — jangan dikomit
 
-#define FW_VERSION "0.3.1"
+#define FW_VERSION "0.5.0"
+#define HAS_MOISTURE 1  // isi 0 bila alat ini tidak punya sensor kadar air
 
 const int PIN_DOUT = 16;
 const int PIN_SCK = 4;
@@ -27,6 +28,16 @@ const float CALIBRATION = 21.37f;        // satuan mentah per gram, dari kalibra
 const long MIN_WEIGHT_G = 50;            // di bawah ini dianggap timbangan kosong
 const long STABLE_BAND_G = 20;           // angka dianggap tidak berubah bila naik-turun ≤ 20 g
 const int WINDOW = 10;                   // 10 × 200 ms ≈ 2 detik
+
+// Sensor kadar air dua jarum (resistif) untuk kardus dan kertas, dibaca lewat ADC1.
+const int PIN_MOISTURE = 34;
+const float MIN_MOISTURE = 3.0f;         // di bawah ini jarum dianggap belum ditusukkan
+const float STABLE_BAND_PCT = 0.4f;
+// Titik kalibrasi: nilai mentah ADC dan kadar air dari alat ukur acuan. WAJIB diganti dengan hasil kalibrasi sendiri.
+const float MOIST_RAW[] = { 150, 700, 1500, 2400, 3300 };
+const float MOIST_PCT[] = { 0.0f, 6.0f, 10.0f, 15.0f, 25.0f };
+const int MOIST_POINTS = sizeof(MOIST_RAW) / sizeof(MOIST_RAW[0]);
+
 const size_t MAX_BATCH = 50;
 const char* QUEUE = "/antrean.jsonl";
 
@@ -35,7 +46,9 @@ Preferences prefs;
 long window_[WINDOW];
 int windowPos = 0, windowFill = 0;
 long lastSentG = 0;                      // bacaan stabil terakhir yang sudah diantrekan
-bool movedSinceSent = false;             // timbangan sempat bergoyang (material diaduk) sejak bacaan terakhir
+float moist_[WINDOW];
+int moistPos = 0, moistFill = 0;
+bool moistSent = false;                  // satu bacaan per tusukan; siap lagi setelah jarum dicabut
 bool authFailed = false;
 unsigned long nextFlushAt = 0, backoffMs = 2000;
 
@@ -54,21 +67,23 @@ void isoNow(char* out, size_t n) {
   strftime(out, n, "%Y-%m-%dT%H:%M:%SZ", &g);
 }
 
-void enqueue(long weightG) {
+/** Menambah satu bacaan ke antrean. field: "weight_g" atau "moisture_pct". */
+void enqueue(const char* field, const char* value) {
   char at[32] = "null";
   if (clockSynced()) {
     char iso[25];
     isoNow(iso, sizeof iso);
     snprintf(at, sizeof at, "\"%s\"", iso);
   }
-  char line[200];
+  char line[220];
   snprintf(line, sizeof line,
-           "{\"station_id\":\"%s\",\"seq\":%lu,\"weight_g\":%ld,\"measured_at\":%s,\"stable\":true,\"fw\":\"%s\"}",
-           STATION_ID, (unsigned long)nextSeq(), weightG, at, FW_VERSION);
+           "{\"station_id\":\"%s\",\"seq\":%lu,\"%s\":%s,\"measured_at\":%s,\"stable\":true,\"fw\":\"%s\"}",
+           STATION_ID, (unsigned long)nextSeq(), field, value, at, FW_VERSION);
   File f = LittleFS.open(QUEUE, FILE_APPEND);
   f.println(line);
   f.close();
   Serial.printf("Antre: %s\n", line);
+  nextFlushAt = 0;
 }
 
 /** Menghapus n baris pertama antrean dengan menulis sisanya ke berkas baru. */
@@ -142,31 +157,59 @@ void sampleScale() {
   for (int i = 0; i < WINDOW; i++) { lo = min(lo, window_[i]); hi = max(hi, window_[i]); sum += window_[i]; }
   long avg = lround((double)sum / WINDOW);
 
-  if (avg < MIN_WEIGHT_G) { lastSentG = 0; movedSinceSent = false; return; }   // timbangan dikosongkan: siap untuk barang berikutnya
-  bool stable = (hi - lo) <= STABLE_BAND_G;
-  if (!stable && lastSentG > 0) movedSinceSent = true;
-  bool changed = labs(avg - lastSentG) > STABLE_BAND_G;
-  // Satu bacaan per tumpukan, bukan tiap 200 ms. Setelah material diaduk (timbangan bergoyang lalu diam lagi)
-  // bacaan dikirim ulang walau beratnya sama: tanda bagi HP kamera untuk mengambil foto berikutnya.
-  if (stable && (changed || movedSinceSent)) {
-    enqueue(avg);
+  if (avg < MIN_WEIGHT_G) { lastSentG = 0; return; }   // timbangan kosong: siap untuk barang berikutnya
+  // Satu bacaan per tumpukan, bukan tiap 200 ms.
+  if ((hi - lo) <= STABLE_BAND_G && labs(avg - lastSentG) > STABLE_BAND_G) {
+    char value[16];
+    snprintf(value, sizeof value, "%ld", avg);
+    enqueue("weight_g", value);
     lastSentG = avg;
-    movedSinceSent = false;
-    nextFlushAt = 0;
   }
+}
+
+/** Nilai mentah ADC menjadi persen, garis lurus di antara dua titik kalibrasi terdekat. */
+float toMoisture(float raw) {
+  if (raw <= MOIST_RAW[0]) return MOIST_PCT[0];
+  for (int i = 1; i < MOIST_POINTS; i++) {
+    if (raw <= MOIST_RAW[i]) return MOIST_PCT[i - 1] + (raw - MOIST_RAW[i - 1]) * (MOIST_PCT[i] - MOIST_PCT[i - 1]) / (MOIST_RAW[i] - MOIST_RAW[i - 1]);
+  }
+  return MOIST_PCT[MOIST_POINTS - 1];
+}
+
+void sampleMoisture() {
+#if HAS_MOISTURE
+  moist_[moistPos] = toMoisture(analogRead(PIN_MOISTURE));
+  moistPos = (moistPos + 1) % WINDOW;
+  if (moistFill < WINDOW) { moistFill++; return; }
+
+  float lo = moist_[0], hi = moist_[0], sum = 0;
+  for (int i = 0; i < WINDOW; i++) { lo = min(lo, moist_[i]); hi = max(hi, moist_[i]); sum += moist_[i]; }
+  float avg = sum / WINDOW;
+
+  if (avg < MIN_MOISTURE) { moistSent = false; return; }               // jarum dicabut: siap untuk tusukan berikutnya
+  if (!moistSent && (hi - lo) <= STABLE_BAND_PCT) {
+    char value[16];
+    snprintf(value, sizeof value, "%.1f", avg);
+    enqueue("moisture_pct", value);
+    moistSent = true;
+  }
+#endif
 }
 
 void setup() {
   Serial.begin(115200);
-  prefs.begin("neraca", false);
+  prefs.begin("neraca", false);          // nama lama dipertahankan: kalau diganti, seq alat yang sudah dirakit kembali ke nol
   if (!LittleFS.begin(true)) Serial.println("LittleFS gagal dipasang");
   scale.begin(PIN_DOUT, PIN_SCK);
   scale.set_scale(CALIBRATION);
   scale.tare();
+#if HAS_MOISTURE
+  analogReadResolution(12);
+#endif
   WiFi.mode(WIFI_STA);
   WiFi.begin(WIFI_SSID, WIFI_PASS);
   configTime(0, 0, "pool.ntp.org", "time.google.com");           // UTC; tampilan WIB diurus server
-  Serial.printf("NERACA %s, stasiun %s, seq terakhir %u\n", FW_VERSION, STATION_ID, prefs.getUInt("seq", 0));
+  Serial.printf("CycleSale %s, stasiun %s, seq terakhir %u\n", FW_VERSION, STATION_ID, prefs.getUInt("seq", 0));
 }
 
 unsigned long lastSample = 0;
@@ -175,6 +218,7 @@ void loop() {
   if (millis() - lastSample >= 200) {
     lastSample = millis();
     sampleScale();
+    sampleMoisture();
   }
   flushQueue();
 }

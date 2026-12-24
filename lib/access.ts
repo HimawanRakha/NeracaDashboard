@@ -1,80 +1,88 @@
 /**
- * Peta akses halaman per peran. Berkas ini tidak memuat Prisma agar aman dipakai di middleware.
+ * Peran, menu, dan izin halaman. Tanpa Prisma agar aman dipakai di middleware dan peramban.
  */
-export type RoleName = "OPERATOR" | "REVIEWER" | "CLAIMANT" | "ADMIN" | "TESTER" | "BUYER" | "GOVERNMENT";
+export type RoleName = "PEMASOK" | "PENGEPUL" | "RECYCLER" | "PEMERINTAH" | "ADMIN";
 
-export const ROLE_LABEL: Record<RoleName, string> = {
-  OPERATOR: "Operator TPS",
-  REVIEWER: "Peninjau",
-  CLAIMANT: "Pengklaim",
-  ADMIN: "Admin",
-  TESTER: "Penguji",
-  BUYER: "Pembeli",
-  GOVERNMENT: "Pemerintah (DLH)",
+export type NavIcon =
+  | "ringkasan" | "setoran" | "stok" | "pesanan" | "pindai" | "nasabah" | "laporan"
+  | "cari" | "rekomendasi" | "keranjang" | "asal" | "jual"
+  | "aliran" | "pemasok" | "selisih" | "ekspor"
+  | "verifikasi" | "perangkat" | "uji" | "aturan" | "audit";
+
+export type NavItem = {
+  href: string;
+  /** Nama di menu samping. */
+  label: string;
+  /** Nama pendek untuk menu bawah di HP. */
+  short: string;
+  icon: NavIcon;
+  roles?: RoleName[];
+  /** Hanya cocok bila alamatnya sama persis. */
+  exact?: boolean;
+  badge?: "pesananMasuk" | "siapKirim" | "keranjang" | "terima" | "peringatan" | "verifikasi";
 };
 
-export type NavItem = { href: string; label: string; roles: RoleName[] };
+export type AppKey = "pemasok" | "pembeli" | "pemerintah" | "admin";
 
-/** Halaman dasbor per peran. Urutan = urutan menu. */
-export const DASHBOARD_NAV: NavItem[] = [
-  { href: "/dasbor/daerah", label: "Capaian daerah", roles: ["GOVERNMENT", "ADMIN"] },
-  { href: "/dasbor", label: "Ringkasan", roles: ["ADMIN", "REVIEWER"] },
-  { href: "/dasbor/pasar", label: "Pasar", roles: ["ADMIN", "REVIEWER"] },
-  { href: "/dasbor/tinjauan", label: "Antrean tinjauan", roles: ["REVIEWER", "ADMIN"] },
-  { href: "/dasbor/paspor", label: "Paspor", roles: ["OPERATOR", "REVIEWER", "CLAIMANT", "ADMIN", "TESTER", "GOVERNMENT"] },
-  { href: "/dasbor/neraca", label: "Neraca unit", roles: ["ADMIN", "OPERATOR", "GOVERNMENT"] },
-  { href: "/dasbor/klaim", label: "Registri klaim", roles: ["CLAIMANT", "ADMIN", "GOVERNMENT"] },
-  { href: "/dasbor/pencocokan", label: "Pencocokan", roles: ["OPERATOR", "ADMIN"] },
-  { href: "/dasbor/perangkat", label: "Perangkat", roles: ["ADMIN", "TESTER"] },
-  { href: "/dasbor/uji", label: "Pusat uji", roles: ["ADMIN", "TESTER"] },
-  { href: "/dasbor/pengaturan", label: "Pengaturan", roles: ["ADMIN"] },
-];
+/** Urutan menu mengikuti urutan pemakaian sehari-hari; empat pertama tampil di menu bawah HP. */
+export const APP_NAV: Record<AppKey, NavItem[]> = {
+  pemasok: [
+    { href: "/kelola", label: "Ringkasan", short: "Ringkasan", icon: "ringkasan", exact: true },
+    { href: "/kelola/setoran", label: "Meja setoran", short: "Setoran", icon: "setoran" },
+    { href: "/kelola/stok", label: "Stok", short: "Stok", icon: "stok" },
+    { href: "/kelola/pesanan", label: "Pesanan masuk", short: "Pesanan", icon: "pesanan", badge: "pesananMasuk" },
+    { href: "/kelola/kirim", label: "Kirim barang", short: "Kirim", icon: "pindai", badge: "siapKirim" },
+    { href: "/kelola/nasabah", label: "Nasabah", short: "Nasabah", icon: "nasabah" },
+    { href: "/kelola/laporan", label: "Laporan", short: "Laporan", icon: "laporan" },
+  ],
+  pembeli: [
+    { href: "/beli", label: "Cari stok", short: "Cari", icon: "cari", exact: true },
+    { href: "/beli/rekomendasi", label: "Rekomendasi", short: "Rekomendasi", icon: "rekomendasi" },
+    { href: "/beli/pesanan", label: "Pesanan", short: "Pesanan", icon: "keranjang", badge: "keranjang" },
+    { href: "/beli/terima", label: "Terima barang", short: "Terima", icon: "pindai", badge: "terima" },
+    { href: "/beli/asal", label: "Asal material", short: "Asal", icon: "asal" },
+    { href: "/beli/jual-lagi", label: "Jual lagi", short: "Jual lagi", icon: "jual", roles: ["PENGEPUL"], badge: "pesananMasuk" },
+  ],
+  pemerintah: [
+    { href: "/daerah", label: "Ringkasan", short: "Ringkasan", icon: "ringkasan", exact: true },
+    { href: "/daerah/aliran", label: "Aliran material", short: "Aliran", icon: "aliran" },
+    { href: "/daerah/pemasok", label: "Pemasok dan stok", short: "Pemasok", icon: "pemasok" },
+    { href: "/daerah/selisih", label: "Selisih", short: "Selisih", icon: "selisih", badge: "peringatan" },
+    { href: "/daerah/laporan", label: "Laporan", short: "Laporan", icon: "ekspor" },
+  ],
+  admin: [
+    { href: "/admin", label: "Verifikasi", short: "Verifikasi", icon: "verifikasi", exact: true, badge: "verifikasi" },
+    { href: "/admin/perangkat", label: "Timbangan", short: "Perangkat", icon: "perangkat" },
+    { href: "/admin/uji", label: "Pusat uji", short: "Uji", icon: "uji" },
+    { href: "/admin/aturan", label: "Aturan sistem", short: "Aturan", icon: "aturan" },
+    { href: "/admin/audit", label: "Jejak perubahan", short: "Jejak", icon: "audit" },
+  ],
+};
 
-export const OPERATOR_ROLES: RoleName[] = ["OPERATOR", "TESTER", "ADMIN"];
+export const BUYER_ROLES: RoleName[] = ["PENGEPUL", "RECYCLER"];
+/** Peran yang mengelola stok sendiri dan bisa menjual. */
+export const SELLER_ROLES: RoleName[] = ["PEMASOK", "PENGEPUL"];
 
-/** Halaman yang dapat dibuka tanpa masuk: beranda, pasar, peta, belanja, toko, dan detail barang. */
-export function isPublicPath(pathname: string): boolean {
-  return pathname === "/" || pathname === "/pasar" || pathname === "/peta" || pathname === "/cari" || pathname.startsWith("/toko/") || pathname.startsWith("/barang/");
+export function appFor(role: RoleName): AppKey {
+  return role === "PEMASOK" ? "pemasok" : role === "PEMERINTAH" ? "pemerintah" : role === "ADMIN" ? "admin" : "pembeli";
 }
 
-/** Peran yang melihat menu Admin (laporan, audit, uji, dan pengaturan lama). */
-export const ADMIN_AREA_ROLES: RoleName[] = ["ADMIN", "REVIEWER", "CLAIMANT", "TESTER", "GOVERNMENT"];
-
-/** Peran yang boleh mengajukan dan melihat klaim tonase. */
-export const CLAIM_ROLES: RoleName[] = ["CLAIMANT", "ADMIN", "GOVERNMENT"];
+export function navFor(app: AppKey, role: RoleName): NavItem[] {
+  return APP_NAV[app].filter((n) => !n.roles || n.roles.includes(role));
+}
 
 export function homeFor(role: RoleName): string {
-  switch (role) {
-    case "OPERATOR":
-      return "/kasir";
-    case "BUYER":
-    case "ADMIN":
-      return "/pasar";
-    case "REVIEWER":
-      return "/dasbor/tinjauan";
-    case "CLAIMANT":
-      return "/dasbor/klaim";
-    case "GOVERNMENT":
-      return "/dasbor/daerah";
-    case "TESTER":
-      return "/dasbor/uji";
-    default:
-      return "/dasbor";
-  }
+  return APP_NAV[appFor(role)][0].href;
 }
 
-/** Mengembalikan peran yang boleh membuka sebuah jalur halaman, atau null bila bebas untuk semua yang masuk. */
+const under = (path: string, base: string) => path === base || path.startsWith(`${base}/`);
+
+/** Peran yang boleh membuka sebuah halaman aplikasi; null berarti halaman publik. */
 export function rolesForPath(pathname: string): RoleName[] | null {
-  if (pathname === "/kasir" || pathname.startsWith("/kasir/")) return ["OPERATOR"];
-  if (pathname === "/kamera") return ["OPERATOR", "ADMIN", "TESTER"];
-  if (pathname === "/keranjang" || pathname.startsWith("/keranjang/") || pathname === "/pesanan" || pathname.startsWith("/pesanan/")) return ["BUYER"];
-  if (pathname.startsWith("/operator")) return OPERATOR_ROLES;
-  if (pathname.startsWith("/dasbor")) {
-    const match = [...DASHBOARD_NAV]
-      .filter((n) => n.href !== "/dasbor")
-      .find((n) => pathname === n.href || pathname.startsWith(n.href + "/"));
-    if (match) return match.roles;
-    if (pathname === "/dasbor") return DASHBOARD_NAV[0].roles;
-  }
+  if (under(pathname, "/kelola")) return ["PEMASOK"];
+  if (under(pathname, "/beli/jual-lagi")) return ["PENGEPUL"];
+  if (under(pathname, "/beli")) return BUYER_ROLES;
+  if (under(pathname, "/daerah") || under(pathname, "/cetak/daerah")) return ["PEMERINTAH", "ADMIN"];
+  if (under(pathname, "/admin")) return ["ADMIN"];
   return null;
 }

@@ -5,8 +5,8 @@ const globalForPrisma = globalThis as unknown as { prisma?: PrismaClient };
 export const prisma =
   globalForPrisma.prisma ??
   new PrismaClient({
-    // Saat tes, galat dari trigger memang diharapkan; jangan dicetak.
-    log: process.env.NODE_ENV === "development" ? ["warn", "error"] : process.env.NODE_ENV === "test" ? [] : ["error"],
+    // Galat dicetak oleh pemanggilnya. Prisma tidak ikut mencetak, karena uji neraca sengaja mencoba data yang harus ditolak.
+    log: process.env.NODE_ENV === "test" ? [] : ["warn"],
   });
 
 if (process.env.NODE_ENV !== "production") globalForPrisma.prisma = prisma;

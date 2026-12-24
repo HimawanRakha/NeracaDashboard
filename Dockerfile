@@ -1,9 +1,9 @@
-# NERACA — image aplikasi Next.js (output standalone).
+# CycleSale: image aplikasi Next.js (output standalone).
 # Basis Debian slim, bukan Alpine: onnxruntime-node tidak mendukung musl.
 #
 #   docker compose up -d --build          → db + web (migrasi berjalan otomatis saat web menyala)
 #   docker compose --profile tools run --rm tools npm run db:seed
-#   docker compose --profile tools run --rm tools npm run scenario -- all
+#   docker compose --profile tools run --rm tools npm run sim
 
 ARG NODE_VERSION=22.12.0
 
@@ -24,14 +24,15 @@ RUN npm ci --no-audit --no-fund
 
 # ---------- build ----------
 FROM deps AS builder
+ENV NEXT_OUTPUT=standalone
 COPY . .
 RUN npx prisma generate && npm run build
 
-# ---------- alat: seed, simulator, skenario uji ----------
+# ---------- alat: data contoh dan simulator timbangan ----------
 FROM deps AS tools
 COPY . .
 RUN npx prisma generate
-CMD ["npm", "run", "scenario", "--", "all"]
+CMD ["npm", "run", "sim"]
 
 # ---------- CLI Prisma untuk "migrate deploy" saat kontainer menyala ----------
 FROM base AS migrator
@@ -62,7 +63,7 @@ COPY --from=builder --chown=neraca:neraca /app/node_modules/.prisma ./node_modul
 COPY --from=builder --chown=neraca:neraca /app/node_modules/@prisma/client ./node_modules/@prisma/client
 COPY --from=migrator /opt/migrate/node_modules /opt/migrate/node_modules
 COPY --from=builder --chown=neraca:neraca /app/prisma ./prisma
-# Model CV (boleh kosong; aplikasi tetap jalan dan operator memilih jenis sendiri).
+# Model lokal untuk foto sampel (boleh kosong; aplikasi tetap jalan dan petugas menghitung sendiri).
 COPY --from=builder --chown=neraca:neraca /app/models ./models
 
 USER neraca

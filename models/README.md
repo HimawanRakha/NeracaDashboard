@@ -1,26 +1,32 @@
-# Model computer vision
+# Model lokal untuk foto sampel
 
-Folder ini menampung model klasifikasi jenis material yang dimuat `lib/cv.ts` saat server menyala.
+Dipakai saat server tidak bisa menghubungi Gemini, supaya penilaian mutu tetap jalan tanpa internet.
 
-| Berkas | Asal | Isi |
+| Berkas | Isi | Di git |
 | --- | --- | --- |
-| `cv-v1.onnx` | `notebooks/train_cv.ipynb` (Google Colab) | MobileNetV3-Large hasil latih ulang. Masukan `1×3×224×224` float32 ternormalisasi ImageNet, keluaran logit per kelas. |
-| `labels.json` | notebook yang sama | Urutan label keluaran. Boleh berupa larik `["HDPE", …]` atau objek `{ "labels": [...] }` beserta metadata pelatihan. |
+| `clip-vision.onnx` | Bagian gambar dari CLIP ViT-B/32 yang sudah diperkecil, 89 MB | Tidak, diunduh |
+| `clip-teks.json` | Kalimat pembanding yang sudah diubah menjadi angka | Ya |
 
-Label harus sama dengan kode `MaterialCategory`:
+Unduh modelnya sekali saja. Sidik berkasnya diperiksa sebelum dipakai.
 
+```powershell
+npm run model:unduh
 ```
-HDPE, KARDUS_KERTAS, LAINNYA, LOGAM, PET_BENING, PET_BERWARNA
+
+Sumber: CLIP ViT-B/32 dari OpenAI (lisensi MIT), versi ONNX [Xenova/clip-vit-base-patch32](https://huggingface.co/Xenova/clip-vit-base-patch32).
+
+## Cara kerjanya
+
+Foto dipotong menjadi beberapa bagian. Setiap bagian dibandingkan dengan kalimat seperti "botol plastik bersih" dan "botol plastik berlumpur" di `lib/quality/clip-prompts.ts`, lalu hasilnya dijumlahkan. Setelah mengubah kalimatnya, hitung ulang angkanya:
+
+```powershell
+npm run model:teks
 ```
 
-## Bila berkas belum ada
+## Batasnya
 
-Aplikasi tetap berjalan. `POST /api/v1/photos` tetap menyimpan foto dan menghitung pHash (V3), tetapi tidak memberi usulan jenis; operator memilih jenis sendiri. Status model terlihat di **Pengaturan → Model computer vision**.
+- Model ini menilai bagian foto, bukan barang satu per satu. Karena itu hasilnya ditulis sebagai "perkiraan kasar".
+- Merek tidak dibaca.
+- Ambangnya baru disetel pada gambar buatan. **Akurasinya pada foto lapangan belum diukur.** Ukur di **Admin → Pusat uji → Akurasi AI** dengan sampel yang dipilah tangan, lalu setel ulang.
 
-## Mengganti model
-
-1. Latih ulang di Colab dan beri versi baru, misalnya `cv-v2.onnx`.
-2. Salin ke folder ini dan arahkan `CV_MODEL_PATH=./models/cv-v2.onnx` (dan `CV_LABELS_PATH` bila urutan label berubah).
-3. Jalankan ulang server. Versi model tercatat di setiap `Photo.modelVersion` dan di `TestRun.modelVersion` uji CV_EVAL, sehingga hasil antarversi dapat dibandingkan.
-
-Berkas ONNX MobileNetV3-Large berukuran sekitar 17 MB. Simpan lewat Git LFS atau unggah terpisah bila repositori membatasi ukuran berkas.
+Tanpa berkas ini aplikasi tetap jalan: petugas mengisi hitungannya sendiri.
