@@ -31,7 +31,7 @@ export function StepsScroll() {
             <li key={s.ghost} data-langkah={i} className="flex flex-col justify-center py-10 lg:min-h-[78vh] lg:py-0">
               <div>
                 <Image src={g.src} width={g.width} height={g.height} alt="" sizes="(min-width:1024px) 1px, 80vw" className="mx-auto mb-4 h-[270px] w-auto object-contain lg:hidden" />
-                <p aria-hidden className="judul-bayang flex gap-[0.25em] text-ghost select-none"><span className={cn("text-lime transition-colors duration-500", at !== i && "lg:text-ghost")}>0{i + 1}</span><span>{s.ghost}</span></p>
+                <p aria-hidden className="judul-bayang flex gap-[0.25em] text-leaf select-none"><span className={cn("text-lime transition-colors duration-500", at !== i && "lg:text-leaf/30")}>0{i + 1}</span><span>{s.ghost}</span></p>
                 <h3 className={cn("pt-5 text-[26px] leading-tight font-semibold tracking-[-0.03em] transition-colors duration-500", at !== i && "lg:text-slate")}>{s.title}</h3>
                 <p className="max-w-[38ch] pt-2 text-[17px] text-slate">{s.text}</p>
               </div>

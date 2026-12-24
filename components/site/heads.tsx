@@ -7,7 +7,7 @@ import { Reveal } from "@/components/ui/reveal";
 export function GhostHead({ no, ghost, title, children, action, as: H = "h2", className }: { no?: string; ghost: string; title: string; children?: React.ReactNode; action?: React.ReactNode; as?: "h1" | "h2" | "h3"; className?: string }) {
   return (
     <Reveal className={cn("grid items-start gap-x-12 gap-y-5 lg:grid-cols-[1.1fr_1fr]", className)}>
-      <p aria-hidden className="judul-bayang flex gap-[0.28em] text-ghost select-none">{no ? <span className="text-lime">{no}</span> : null}<span>{ghost}</span></p>
+      <p aria-hidden className="judul-bayang flex gap-[0.28em] text-leaf select-none">{no ? <span className="text-lime">{no}</span> : null}<span>{ghost}</span></p>
       <div className="flex flex-col gap-3 lg:pt-2">
         <H className="judul-2">{title}</H>
         {children ? <div className="max-w-[52ch] text-[17px] text-slate">{children}</div> : null}
