@@ -1,80 +1,57 @@
 "use client";
 
-import Link from "next/link";
-import { useActionState } from "react";
-import { Check, ShoppingCart } from "lucide-react";
-import { addToCartAction, type ActionState } from "@/app/(pasar)/actions";
-import { Spinner } from "@/components/ui/button";
-import { cn } from "@/lib/cn";
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { ShoppingBag } from "lucide-react";
+import { api } from "@/lib/api-client";
+import { kg, rupiah, tonOrKg } from "@/lib/format";
+import { material } from "@/lib/materials";
+import { MaterialImage, TierTag } from "@/components/ui/bits";
+import { Button, ButtonLink } from "@/components/ui/button";
+import { Field, Input } from "@/components/ui/field";
+import { Sheet } from "@/components/ui/sheet";
+import { toast, toastError } from "@/components/ui/toast";
+import type { Offer } from "@/lib/market";
 
-const initial: ActionState = { ok: false, message: null, error: null };
+export type Viewer = { role: "beli" | "lain" | null; unitId: string | null; lat: number | null; lng: number | null; district: string | null };
 
-/**
- * Tombol keranjang. Tamu diarahkan ke halaman masuk; selain pembeli melihat penjelasan singkat.
- * `qrs` lebih dari satu = "masukkan semua".
- */
-export function AddToCart({
-  qrs,
-  label = "Masukkan keranjang",
-  role,
-  inCart = false,
-  returnTo,
-  size = "lg",
-  variant = "primary",
-  compact = false,
-}: {
-  qrs: string[];
-  label?: string;
-  role: string | null;
-  inCart?: boolean;
-  returnTo: string;
-  size?: "lg" | "md";
-  variant?: "primary" | "secondary" | "lime";
-  /** Teks pendek untuk bilah sempit di ponsel. */
-  compact?: boolean;
-}) {
-  const [state, action, pending] = useActionState(addToCartAction, initial);
-  const cls = cn(
-    "flex cursor-pointer items-center justify-center gap-2 rounded-pill font-medium whitespace-nowrap transition-colors disabled:cursor-not-allowed",
-    size === "lg" ? "h-14 px-8 text-[17px]" : "h-11 px-5 text-[15px]",
-    variant === "primary"
-      ? "bg-ink text-paper hover:bg-leaf disabled:bg-[#a9b6ae]"
-      : variant === "lime"
-        ? "bg-lime text-forest hover:bg-[#eef56a] disabled:bg-[#d6dcc0]"
-        : "bg-paper text-ink ring-1 ring-ink hover:bg-concrete",
-  );
-
-  if (!role) {
-    return (
-      <Link href={`/login?callbackUrl=${encodeURIComponent(returnTo)}`} className={cls}>
-        <ShoppingCart aria-hidden="true" className="h-5 w-5" /> {compact ? "Masuk untuk beli" : "Masuk untuk membeli"}
-      </Link>
-    );
-  }
-  if (role !== "BUYER") {
-    return <p className="rounded-2xl bg-concrete px-4 py-3 text-[14px] text-graphite">Pembelian hanya untuk akun pengepul atau recycler.</p>;
-  }
-  const done = inCart || state.ok;
+/** Lembar menambah stok ke keranjang. Pengunjung tanpa akun diarahkan mendaftar baru saat memesan. */
+export function AddToCart({ offer: o, viewer, onClose }: { offer: Offer | null; viewer: Viewer; onClose: () => void }) {
+  const router = useRouter();
+  const [v, setV] = useState("");
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { if (o) setV(String(Math.min(o.freeG, Math.max(o.minOrderG, 50_000)) / 1000)); }, [o]);
+  if (!o) return <Sheet open={false} onClose={onClose} title="">{null}</Sheet>;
+  const m = material(o.materialCode);
+  const g = Math.round(Number(v.replace(",", ".")) * 1000) || 0;
+  const err = g > o.freeG ? `Stok yang bebas hanya ${kg(o.freeG, 1)} kg.` : g > 0 && g < o.minOrderG ? `Pesanan paling sedikit ${kg(o.minOrderG, 0)} kg.` : null;
+  const picks = [...new Set([o.minOrderG, 50_000, 100_000, 250_000].filter((x) => x >= o.minOrderG && x < o.freeG))].slice(0, 3);
+  const save = async () => {
+    setBusy(true);
+    try {
+      await api("/keranjang", { method: "PUT", json: { sellerId: o.sellerId, materialCode: o.materialCode, weightG: g } });
+      toast(`${kg(g, 0)} kg ${m.short} masuk keranjang`, { href: "/beli/pesanan?tab=keranjang", link: "Buka" });
+      router.refresh();
+      onClose();
+    } catch (e) { toastError(e); } finally { setBusy(false); }
+  };
+  const back = `/pasar?jenis=${m.slug}`;
   return (
-    <div className="flex flex-col gap-2">
-      <form action={action} className="flex flex-wrap items-center gap-3">
-        {qrs.map((q) => (
-          <input key={q} type="hidden" name="qr" value={q} />
-        ))}
-        {done ? (
-          <Link href="/keranjang" className={cn(cls, "bg-ok text-paper hover:bg-[#17603a]")}>
-            <Check aria-hidden="true" className="h-5 w-5" /> {compact ? "Lihat keranjang" : `${state.message ?? "Ada di keranjang"}, lihat keranjang`}
-          </Link>
-        ) : (
-          <button type="submit" disabled={pending} className={cls} aria-busy={pending || undefined}>
-            {pending ? <Spinner className="h-5 w-5" /> : <ShoppingCart aria-hidden="true" className="h-5 w-5" />}
-            {label}
-          </button>
-        )}
-      </form>
-      <p role="status" aria-live="polite" className="text-[14px] text-bad">
-        {state.error}
-      </p>
-    </div>
+    <Sheet
+      open onClose={onClose} title={m.name}
+      footer={viewer.role === "beli" ? <Button size="l" className="flex-1" icon={ShoppingBag} busy={busy} disabled={!g || Boolean(err)} onClick={save}>Masukkan keranjang</Button> : viewer.role === "lain" ? <p className="flex-1 text-[15px] text-slate">Akun ini tidak bisa membeli. Masuk sebagai pengepul atau recycler untuk memesan.</p> : <><ButtonLink href={`/masuk?ke=${encodeURIComponent(back)}`} variant="garis" size="l" className="flex-1">Masuk</ButtonLink><ButtonLink href="/daftar" size="l" className="flex-1">Daftar untuk memesan</ButtonLink></>}
+    >
+      <div className="flex items-center gap-4 pb-5">
+        <span className="h-20 w-24 shrink-0"><MaterialImage code={o.materialCode} sizes="96px" /></span>
+        <div className="min-w-0"><p className="font-semibold">{o.sellerName}</p><p className="text-[15px] text-slate">{o.district}, stok {tonOrKg(o.freeG)}</p><TierTag tier={o.tier} cleanPct={o.cleanPct} className="mt-1.5" /></div>
+      </div>
+      <Field label="Berapa kilogram?" error={err}>{(p) => <Input {...p} inputMode="decimal" value={v} onChange={(e) => setV(e.target.value)} unit="kg" className="num h-16 text-[26px] font-bold" />}</Field>
+      <div className="flex flex-wrap gap-2 pt-3">
+        {picks.map((x) => <button key={x} type="button" onClick={() => setV(String(x / 1000))} className="num h-10 rounded-full bg-mist px-4 text-[14.5px] font-semibold hover:bg-ghost">{kg(x, 0)} kg</button>)}
+        <button type="button" onClick={() => setV(String(o.freeG / 1000))} className="h-10 rounded-full bg-mist px-4 text-[14.5px] font-semibold hover:bg-ghost">Semua stok</button>
+      </div>
+      <p className="num flex items-baseline justify-between pt-6"><span className="text-slate">{rupiah(o.priceRp)}/kg</span><b className="text-[24px] tracking-[-0.03em]">{rupiah(Math.round((g * o.priceRp) / 1000))}</b></p>
+      <p className="pt-1 text-[14px] text-slate">Dibayar sesuai berat yang diterima, saat barang diambil.</p>
+    </Sheet>
   );
 }

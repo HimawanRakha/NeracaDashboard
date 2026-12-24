@@ -1,542 +1,132 @@
 @import "tailwindcss";
 
 /*
- * CycleSale — tema "hijau daur ulang".
- * Teks dan panel gelap memakai hijau hutan (forest), aksi utama hijau daun (leaf),
- * aksen lumut (lime) untuk sorotan, dan latar sage muda. Rubik, sudut membulat, tombol pil.
- * Serpihan "terrazzo" dari lembaran plastik daur ulang tetap jadi sidik visual tiap batch/lot.
+ * Sistem desain CycleSale.
+ * Latar putih, benda 3D tanpa bingkai, judul rapat, angka limau, dan judul bayangan abu.
+ * Hijau terang (brand) hanya untuk gambar; teks dan tombol memakai leaf supaya kontrasnya cukup.
  */
 @theme {
-  --font-sans: var(--font-rubik), "Rubik", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
 
-  /* Merek */
-  --color-forest: #0c342c; /* hijau hutan: teks, panel gelap */
-  --color-forest-2: #06231d; /* paling gelap: hover panel */
-  --color-leaf: #076653; /* aksi utama */
-  --color-leaf-2: #0a7c65; /* hover aksi utama */
-  --color-lime: #e3ef26; /* aksen lumut: sorotan, selalu di atas hijau tua atau berteks forest */
-  --color-mint: #e2fbce; /* latar sorotan lembut */
-  --color-mint-2: #f2fde8;
+  --color-ink: #0d2b29;
+  --color-pine: #0f4d4c;
+  --color-pine-deep: #0a3433;
+  --color-leaf: #08804c;
+  --color-leaf-deep: #06683d;
+  --color-brand: #04b46c;
+  --color-lime: #b5dc2f;
+  --color-lime-deep: #93b81a;
+  --color-lime-soft: #f1f8d6;
+  --color-mint: #e8f6ee;
+  --color-mist: #f5f7f5;
+  --color-ghost: #e6ebe8;
+  --color-line: #e2e8e4;
+  --color-line-strong: #c8d2cc;
+  --color-slate: #51635f;
+  --color-amber: #9a5200;
+  --color-amber-soft: #fff2dd;
+  --color-red: #b8322a;
+  --color-red-soft: #fdecea;
+  --color-blue: #1c5fae;
+  --color-blue-soft: #e9f1fb;
 
-  --color-ink: #0c342c;
-  --color-paper: #ffffff;
-  --color-concrete: #f1f5ee;
-  --color-concrete-2: #e4ebdf;
-  --color-line: #dde5d8;
-  --color-graphite: #4a5b53;
-  --color-mute: #7d8c84;
+  --shadow-lift: 0 1px 2px rgb(13 43 41 / 0.04), 0 12px 32px -12px rgb(13 43 41 / 0.16);
+  --shadow-soft: 0 1px 2px rgb(13 43 41 / 0.05), 0 4px 14px -6px rgb(13 43 41 / 0.1);
 
-  /* Serpihan lembaran daur ulang */
-  --color-flake-red: #d9402f;
-  --color-flake-yellow: #f2be22;
-  --color-flake-blue: #2c64cf;
-  --color-flake-green: #2e8a57;
-  --color-flake-purple: #6a4bb5;
-  --color-flake-pink: #ee8aa0;
+  --ease-out-soft: cubic-bezier(0.22, 0.8, 0.24, 1);
+  --animate-naik: naik 0.7s var(--ease-out-soft) both;
+  --animate-muncul: muncul 0.3s ease-out both;
+  --animate-denyut: denyut 2.2s ease-in-out infinite;
+  --animate-jalan: jalan 1.4s ease-in-out both;
+  --animate-lembar: lembar 0.32s var(--ease-out-soft) both;
+  --animate-pindai: pindai 1.7s ease-in-out infinite alternate;
 
-  /* Status */
-  --color-ok: #0b6b4f;
-  --color-ok-bg: #e2f5e8;
-  --color-warn: #7a5200;
-  --color-warn-bg: #fff0c2;
-  --color-bad: #b42318;
-  --color-bad-bg: #fde7e4;
-  --color-idle: #4a5b53;
-  --color-idle-bg: #e9eee6;
-
-  /* Grafik: dua seri dibedakan terang-gelapnya (hijau sedang vs hijau hutan), kontras ≥ 3:1 pada putih */
-  --color-series-in: #2f9e74;
-  --color-series-out: #0c342c;
-  --color-grid: #e7ede3;
-  --color-axis: #cfd9ca;
-
-  --radius-pill: 9999px;
-  --tracking-brand: -0.4px;
+  @keyframes naik {
+    from { opacity: 0; transform: translateY(18px); }
+  }
+  @keyframes muncul {
+    from { opacity: 0; }
+  }
+  @keyframes jalan {
+    from { stroke-dashoffset: 1; }
+    to { stroke-dashoffset: 0; }
+  }
+  @keyframes pindai { from { translate: 0 -100%; } to { translate: 0 0; } }
+  @keyframes lembar {
+    from { opacity: 0; transform: translateY(24px); }
+  }
+  @keyframes denyut {
+    50% { opacity: 0.35; transform: scale(0.8); }
+  }
 }
 
 @layer base {
-  html {
-    color-scheme: light;
-    -webkit-text-size-adjust: 100%;
-  }
-  body {
-    @apply bg-paper text-ink antialiased;
-    font-family: var(--font-sans);
-    letter-spacing: var(--tracking-brand);
-    font-feature-settings: "tnum" 1;
-  }
-  :focus-visible {
-    outline: 2px solid var(--color-leaf);
-    outline-offset: 2px;
-  }
-  ::selection {
-    background: var(--color-lime);
-    color: var(--color-forest);
-  }
+  /* Isi kisi boleh menyempit, supaya teks panjang tidak melebarkan halaman di HP. */
+  :where(.grid) > :where(*) { min-width: 0; }
+  html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+  body { @apply bg-white text-ink antialiased; font-size: 16px; line-height: 1.55; }
+  h1, h2, h3 { text-wrap: balance; }
+  p { text-wrap: pretty; }
+  button, [role="button"], label[for], summary, select { cursor: pointer; }
+  button:disabled { cursor: not-allowed; }
+  :focus-visible { outline: 3px solid color-mix(in srgb, var(--color-brand) 55%, transparent); outline-offset: 2px; border-radius: 8px; }
+  ::selection { background: var(--color-lime); color: var(--color-ink); }
+  input[type="number"]::-webkit-inner-spin-button, input[type="number"]::-webkit-outer-spin-button { appearance: none; margin: 0; }
+  input[type="number"] { appearance: textfield; }
+  dialog::backdrop { background: rgb(10 52 51 / 0.38); backdrop-filter: blur(3px); }
 }
 
+@utility num { font-variant-numeric: tabular-nums; letter-spacing: -0.015em; }
+
+/* Judul situs: rapat dan besar. */
+@utility judul-1 { font-weight: 600; font-size: clamp(2.3rem, 4.7vw, 4.2rem); line-height: 1.05; letter-spacing: -0.045em; }
+@utility judul-2 { font-weight: 600; font-size: clamp(1.9rem, 3.6vw, 3.1rem); line-height: 1.1; letter-spacing: -0.038em; }
+@utility judul-3 { font-weight: 600; font-size: clamp(1.25rem, 1.7vw, 1.5rem); line-height: 1.25; letter-spacing: -0.02em; }
+/* Judul bayangan bergaya "02 Collection & Sorting". */
+@utility judul-bayang { font-weight: 800; font-size: clamp(2.6rem, 6vw, 5.2rem); line-height: 1; letter-spacing: -0.05em; }
+
+@utility wadah { width: 100%; max-width: 1240px; margin-inline: auto; padding-inline: clamp(1.25rem, 4vw, 2.5rem); }
+/* position: relative menahan input tersembunyi di dalam baris geser, supaya halaman tidak ikut melebar. */
+@utility tanpa-bilah { position: relative; scrollbar-width: none; &::-webkit-scrollbar { display: none; } }
+
+/* Muncul saat digulir; dipicu komponen Reveal. */
 @layer components {
-  /* Judul halaman: tebal, rapat, huruf kalimat agar terasa ramah. */
-  .h-brand {
-    @apply text-[28px] leading-[1.1] font-semibold md:text-[38px];
-    letter-spacing: -0.8px;
-    text-wrap: balance;
+  .reveal { min-width: 0; opacity: 0; transform: translateY(26px); transition: opacity 0.8s var(--ease-out-soft), transform 0.8s var(--ease-out-soft); transition-delay: var(--jeda, 0ms); }
+  .reveal[data-tampil="1"] { opacity: 1; transform: none; }
+  noscript ~ * .reveal { opacity: 1; transform: none; }
+
+  /* Benda 3D melayang pelan mengikuti gulir, hanya di peramban yang mendukung. */
+  @supports (animation-timeline: view()) {
+    .paralaks { animation: paralaks linear both; animation-timeline: view(); }
+    .paralaks-balik { animation: paralaks linear both reverse; animation-timeline: view(); }
+    .hero-turun { animation: hero-turun linear both; animation-timeline: scroll(); animation-range: 0 90vh; }
   }
-  .lede {
-    @apply text-[17px] leading-relaxed font-light text-graphite md:text-lg;
-    max-width: 62ch;
-  }
-  /* Kartu lembut: latar putih, garis tipis, bayangan hijau samar. */
-  .card {
-    @apply rounded-3xl bg-paper ring-1 ring-line;
-    box-shadow:
-      0 1px 2px rgba(12, 52, 44, 0.04),
-      0 10px 30px -12px rgba(12, 52, 44, 0.12);
-  }
-  /* Panel gelap merek: hijau hutan dengan semburat daun. */
-  .panel-forest {
-    background:
-      radial-gradient(120% 90% at 100% 0%, rgba(47, 158, 116, 0.35), transparent 60%),
-      radial-gradient(80% 60% at 0% 100%, rgba(227, 239, 38, 0.12), transparent 60%),
-      var(--color-forest);
-    color: var(--color-paper);
-  }
-  /* Label kecil di atas judul. */
-  .eyebrow {
-    @apply inline-flex items-center gap-2 rounded-pill bg-mint px-3 py-1 text-[13px] font-medium text-leaf;
-  }
-  .h-section {
-    @apply text-lg font-semibold;
-  }
-  .num {
-    font-variant-numeric: tabular-nums;
-  }
-  .hairline {
-    @apply border-line;
-  }
+  @keyframes paralaks { from { translate: 0 18px; } to { translate: 0 -18px; } }
+  @keyframes hero-turun { to { translate: 0 46px; scale: 1.03; } }
+
+  /* Penanda peta skematik dibesarkan di layar kecil supaya tetap terbaca. */
+  .penanda { transform-box: fill-box; transform-origin: center; }
+  @media (max-width: 640px) { .penanda { transform: scale(1.55); } }
+
 }
 
-/* Satu momen gerak: serpihan terrazzo menyusun diri saat QR terbit. */
-@keyframes flake-in {
-  from {
-    opacity: 0;
-    transform: scale(0.2) rotate(-25deg);
-  }
-  to {
-    opacity: 1;
-    transform: scale(1) rotate(0);
-  }
-}
-.terrazzo-assemble [data-flake] {
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: flake-in 520ms cubic-bezier(0.2, 0.9, 0.2, 1) both;
-  animation-delay: calc(var(--i, 0) * 14ms);
-}
+/* Di luar @layer supaya menang atas leaflet.css. */
+.leaflet-container { font: inherit; background: #eef2ef; }
+.leaflet-control-attribution { font-size: 12px !important; background: rgb(255 255 255 / 0.75) !important; }
+.leaflet-bar { border: 0 !important; box-shadow: var(--shadow-soft) !important; border-radius: 14px !important; overflow: hidden; }
+.leaflet-bar a { width: 38px !important; height: 38px !important; line-height: 38px !important; color: var(--color-ink) !important; border-color: var(--color-line) !important; }
+.leaflet-popup-content-wrapper { border-radius: 18px !important; box-shadow: var(--shadow-lift) !important; }
+.leaflet-popup-content { margin: 14px 16px !important; font-size: 14px; line-height: 1.45; }
+.leaflet-tile-pane { filter: saturate(0.35) brightness(1.06) contrast(0.94); }
+
 @media (prefers-reduced-motion: reduce) {
-  .terrazzo-assemble [data-flake] {
-    animation: none;
-  }
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; transition-delay: 0s !important; }
+  .reveal { opacity: 1; transform: none; }
+  .paralaks, .paralaks-balik, .hero-turun { animation: none; }
 }
 
 @media print {
-  .no-print {
-    display: none !important;
-  }
-  body {
-    background: #fff;
-  }
-}
-
-/* ── Beranda dan pasar pembeli ──────────────────────────────────────── */
-@layer components {
-  /* Latar musim hujan: hijau muda ke kuning mentega, dipakai di hero dan kartu sorotan. */
-  .wash-spring {
-    background:
-      radial-gradient(70% 60% at 85% 10%, rgba(227, 239, 38, 0.28), transparent 70%),
-      linear-gradient(165deg, #e6f6d3 0%, #f3f8df 55%, #fdf6d8 100%);
-  }
-  /* Kartu kaca di atas foto. */
-  .glass {
-    background: rgba(255, 255, 255, 0.78);
-    -webkit-backdrop-filter: blur(14px) saturate(1.3);
-    backdrop-filter: blur(14px) saturate(1.3);
-    box-shadow:
-      0 1px 0 rgba(255, 255, 255, 0.6) inset,
-      0 18px 40px -18px rgba(6, 35, 29, 0.45);
-  }
-  .no-scrollbar {
-    scrollbar-width: none;
-  }
-  .no-scrollbar::-webkit-scrollbar {
-    display: none;
-  }
-}
-
-/* ── Beranda brosur ─────────────────────────────────────────── */
-.h-hero {
-  font-size: clamp(42px, 6.2vw, 100px);
-  line-height: 0.92;
-  font-weight: 700;
-  letter-spacing: -0.045em;
-  text-wrap: balance;
-}
-.h-section {
-  font-size: clamp(32px, 4.4vw, 60px);
-  line-height: 1;
-  font-weight: 700;
-  letter-spacing: -0.035em;
-  text-wrap: balance;
-}
-.big-num {
-  font-variant-numeric: tabular-nums;
-  font-weight: 700;
-  letter-spacing: -0.04em;
-  line-height: 0.9;
-}
-@keyframes nrc-settle {
-  from {
-    transform: scale(1.12);
-  }
-  to {
-    transform: scale(1);
-  }
-}
-.nrc-settle {
-  animation: nrc-settle 2.4s cubic-bezier(0.16, 1, 0.3, 1) both;
-}
-@media (prefers-reduced-motion: reduce) {
-  .nrc-settle {
-    animation: none;
-  }
-}
-
-/* ── Ilustrasi fitur beranda (components/landing/feature-anims.tsx) ───── */
-/* Gaya dasar = keadaan akhir; animasi hanya memutar ulang jalannya. */
-.fa-sack {
-  animation: fa-sack 4.8s cubic-bezier(0.3, 0, 0.3, 1) infinite;
-}
-@keyframes fa-sack {
-  0% {
-    transform: translateY(-110px);
-    opacity: 0;
-  }
-  6% {
-    opacity: 1;
-  }
-  16% {
-    transform: translateY(0);
-  }
-  20% {
-    transform: translateY(-5px);
-  }
-  24%,
-  84% {
-    transform: translateY(0);
-    opacity: 1;
-  }
-  94%,
-  100% {
-    transform: translateY(-110px);
-    opacity: 0;
-  }
-}
-.fa-plat {
-  animation: fa-plat 4.8s infinite;
-}
-@keyframes fa-plat {
-  0%,
-  15%,
-  27%,
-  100% {
-    transform: translateY(0);
-  }
-  17% {
-    transform: translateY(2.5px);
-  }
-  21% {
-    transform: translateY(0);
-  }
-  24% {
-    transform: translateY(1.2px);
-  }
-}
-.fa-lcd-0,
-.fa-lcd-1,
-.fa-lcd-2 {
-  opacity: 0;
-}
-.fa-lcd-0 {
-  animation: fa-lcd-0 4.8s steps(1) infinite;
-}
-.fa-lcd-1 {
-  animation: fa-lcd-1 4.8s steps(1) infinite;
-}
-.fa-lcd-2 {
-  animation: fa-lcd-2 4.8s steps(1) infinite;
-}
-.fa-lcd-3 {
-  animation: fa-lcd-3 4.8s steps(1) infinite;
-}
-@keyframes fa-lcd-0 {
-  0% {
-    opacity: 1;
-  }
-  17% {
-    opacity: 0;
-  }
-  90% {
-    opacity: 1;
-  }
-}
-@keyframes fa-lcd-1 {
-  0% {
-    opacity: 0;
-  }
-  17% {
-    opacity: 1;
-  }
-  23% {
-    opacity: 0;
-  }
-}
-@keyframes fa-lcd-2 {
-  0% {
-    opacity: 0;
-  }
-  23% {
-    opacity: 1;
-  }
-  29% {
-    opacity: 0;
-  }
-}
-@keyframes fa-lcd-3 {
-  0% {
-    opacity: 0;
-  }
-  29% {
-    opacity: 1;
-  }
-  90% {
-    opacity: 0;
-  }
-}
-.fa-stable {
-  animation: fa-stable 4.8s steps(1) infinite;
-}
-@keyframes fa-stable {
-  0% {
-    fill: #2b3a30;
-  }
-  31% {
-    fill: #e3ef26;
-  }
-  90% {
-    fill: #2b3a30;
-  }
-}
-
-.fa-scan,
-.fa-scan-glow {
-  opacity: 0;
-  animation: fa-scan 4.4s ease-in-out infinite;
-}
-@keyframes fa-scan {
-  0% {
-    transform: translateY(0);
-    opacity: 1;
-  }
-  22% {
-    transform: translateY(112px);
-    opacity: 1;
-  }
-  44% {
-    transform: translateY(0);
-    opacity: 1;
-  }
-  50%,
-  100% {
-    transform: translateY(0);
-    opacity: 0;
-  }
-}
-.fa-frame {
-  animation: fa-frame 4.4s infinite;
-}
-@keyframes fa-frame {
-  0%,
-  44%,
-  100% {
-    opacity: 0.35;
-  }
-  50%,
-  92% {
-    opacity: 1;
-  }
-}
-.fa-tag,
-.fa-check,
-.fa-pin-label,
-.fa-stamp {
-  transform-box: fill-box;
-  transform-origin: center;
-}
-.fa-tag {
-  animation: fa-pop 4.4s infinite;
-}
-.fa-check {
-  animation: fa-pop 4.4s 0.25s infinite both;
-}
-@keyframes fa-pop {
-  0%,
-  48% {
-    opacity: 0;
-    transform: scale(0.7);
-  }
-  54% {
-    opacity: 1;
-    transform: scale(1.06);
-  }
-  58%,
-  92% {
-    opacity: 1;
-    transform: scale(1);
-  }
-  98%,
-  100% {
-    opacity: 0;
-    transform: scale(1);
-  }
-}
-
-.fa-route {
-  stroke-dasharray: 100;
-  stroke-dashoffset: 0;
-  animation: fa-route 5s ease-in-out infinite;
-}
-@keyframes fa-route {
-  0%,
-  8% {
-    stroke-dashoffset: 100;
-    opacity: 1;
-  }
-  62%,
-  92% {
-    stroke-dashoffset: 0;
-    opacity: 1;
-  }
-  100% {
-    stroke-dashoffset: 0;
-    opacity: 0;
-  }
-}
-.fa-truck {
-  offset-distance: 100%;
-  animation: fa-truck 5s ease-in-out infinite;
-}
-@keyframes fa-truck {
-  0%,
-  8% {
-    offset-distance: 0%;
-    opacity: 1;
-  }
-  62%,
-  92% {
-    offset-distance: 100%;
-    opacity: 1;
-  }
-  100% {
-    offset-distance: 100%;
-    opacity: 0;
-  }
-}
-.fa-pin {
-  animation: fa-bounce 5s infinite;
-}
-@keyframes fa-bounce {
-  0%,
-  62%,
-  72%,
-  80%,
-  100% {
-    transform: translateY(0);
-  }
-  67% {
-    transform: translateY(-9px);
-  }
-  76% {
-    transform: translateY(-4px);
-  }
-}
-.fa-pin-label {
-  animation: fa-label 5s infinite;
-}
-@keyframes fa-label {
-  0%,
-  64% {
-    opacity: 0;
-    transform: scale(0.7);
-  }
-  70%,
-  94% {
-    opacity: 1;
-    transform: scale(1);
-  }
-  100% {
-    opacity: 0;
-    transform: scale(1);
-  }
-}
-
-.fa-receipt {
-  animation: fa-receipt 4.6s cubic-bezier(0.2, 0.7, 0.3, 1) infinite;
-}
-@keyframes fa-receipt {
-  0%,
-  6% {
-    transform: translateY(86px);
-    opacity: 1;
-  }
-  40%,
-  88% {
-    transform: translateY(0);
-    opacity: 1;
-  }
-  98%,
-  100% {
-    transform: translateY(0);
-    opacity: 0;
-  }
-}
-.fa-stamp {
-  animation: fa-stamp 4.6s infinite;
-}
-@keyframes fa-stamp {
-  0%,
-  44% {
-    opacity: 0;
-    transform: scale(1.8);
-  }
-  52% {
-    opacity: 1;
-    transform: scale(0.92);
-  }
-  56%,
-  88% {
-    opacity: 1;
-    transform: scale(1);
-  }
-  98%,
-  100% {
-    opacity: 0;
-    transform: scale(1);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  [class^="fa-"],
-  [class*=" fa-"] {
-    animation: none !important;
-  }
+  body { background: #fff; }
+  .tanpa-cetak { display: none !important; }
 }

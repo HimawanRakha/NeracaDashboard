@@ -1,7 +1,9 @@
+import { cache } from "react";
 import { auth } from "@/auth";
 import type { Role } from "@prisma/client";
-import { Errors } from "./errors";
 import type { Actor } from "./audit";
+import { prisma } from "./db";
+import { Errors } from "./errors";
 
 export type SessionUser = {
   id: string;
@@ -11,18 +13,14 @@ export type SessionUser = {
   unitId: string | null;
 };
 
-export async function getSessionUser(): Promise<SessionUser | null> {
+/** Peran dan unit selalu dibaca dari basis data, jadi akun yang dicabut langsung kehilangan akses meski tokennya belum habis. */
+export const getSessionUser = cache(async (): Promise<SessionUser | null> => {
   const session = await auth();
-  const u = session?.user as Partial<SessionUser> | undefined;
-  if (!u?.id || !u.role) return null;
-  return {
-    id: u.id,
-    name: u.name ?? "",
-    email: u.email ?? "",
-    role: u.role,
-    unitId: u.unitId ?? null,
-  };
-}
+  const id = (session?.user as Partial<SessionUser> | undefined)?.id;
+  if (!id) return null;
+  const u = await prisma.user.findUnique({ where: { id }, select: { id: true, name: true, email: true, role: true, unitId: true, unit: { select: { status: true } } } });
+  return u && u.unit?.status !== "NONAKTIF" ? { id: u.id, name: u.name, email: u.email, role: u.role, unitId: u.unitId } : null;
+});
 
 /** Memastikan pengguna masuk dan perannya termasuk daftar yang diizinkan. */
 export async function requireUser(roles?: Role[]): Promise<SessionUser> {
@@ -32,10 +30,10 @@ export async function requireUser(roles?: Role[]): Promise<SessionUser> {
   return user;
 }
 
-/** Operator wajib terikat ke satu unit; peran lain boleh memilih unit bila diizinkan. */
+/** Semua peran selain admin bekerja atas nama satu lembaga. */
 export function requireUnit(user: SessionUser): string {
   if (!user.unitId) {
-    throw Errors.unprocessable("NO_UNIT", "Akun ini belum terikat ke unit. Minta admin mengatur unit akun Anda.");
+    throw Errors.unprocessable("NO_UNIT", "Akun ini belum terhubung ke lembaga. Hubungi admin CycleSale.");
   }
   return user.unitId;
 }

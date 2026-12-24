@@ -11,5 +11,6 @@ next-env.d.ts
 data/
 tools/.station-keys.json
 firmware/**/secrets.h
+models/*.onnx
 tools/.sim-state.json
 .claude/settings.local.json
