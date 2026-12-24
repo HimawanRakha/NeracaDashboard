@@ -6,6 +6,11 @@ const nextConfig: NextConfig = {
   output: process.env.NEXT_OUTPUT === "standalone" ? "standalone" : undefined,
   // Paket native dijalankan di server Node, tidak ikut dibundel.
   serverExternalPackages: ["onnxruntime-node", "sharp", "bcryptjs", "@prisma/client"],
+  // Di Vercel, model lokal (CLIP) tidak dipakai: onnxruntime-node saja hampir 300 MB, lebih dari batas satu fungsi.
+  // Tanpa berkas model, penilaian foto langsung memakai Gemini lalu petugas.
+  ...(process.env.VERCEL
+    ? { outputFileTracingExcludes: { "*": ["node_modules/onnxruntime-node/**", "node_modules/onnxruntime-common/**", "models/**"] } }
+    : {}),
   experimental: {
     serverActions: { bodySizeLimit: "10mb" },
   },

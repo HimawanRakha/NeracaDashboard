@@ -5,6 +5,9 @@ import { AppError } from "@/lib/errors";
 import { json, publicRoute } from "@/lib/http";
 import { photoFromRequest } from "@/lib/photos";
 
+/** Penilaian foto oleh Gemini berjalan setelah jawaban dikirim; di Vercel fungsinya diberi waktu sampai 60 detik. */
+export const maxDuration = 60;
+
 /** Dipakai HP lewat tautan bertanda tangan. Hanya jumlah foto dan jenisnya yang terlihat, bukan data lembaga lain. */
 function open(token: string) {
   const t = readCameraToken(token);
