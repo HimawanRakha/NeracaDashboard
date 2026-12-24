@@ -194,6 +194,46 @@ docker compose --profile tools run --rm tools npm run db:seed
 
 Masuk satu klik mati di mode ini. Isi `QUICK_LOGIN=true` di `.env` bila dibutuhkan untuk demo. Kamera langsung untuk memindai QR hanya jalan di `localhost` atau HTTPS. Di alamat lain, QR-nya difoto atau kodenya diketik.
 
+## Deploy gratis: Vercel dan Neon
+
+Aplikasi di Vercel, basis data di Neon, foto sampel di Vercel Blob. Docker tidak dipakai di sini; Docker hanya untuk basis data di laptop.
+
+Bedanya dengan versi Docker:
+
+- Penilaian foto memakai Gemini, lalu petugas. Model lokal (CLIP) tidak ikut karena terlalu besar untuk satu fungsi Vercel.
+- Foto disimpan di Vercel Blob, karena disk Vercel tidak permanen.
+- Paket Hobby Vercel hanya untuk pemakaian non-komersial. Cukup untuk demo dan lomba.
+- Basis data Neon gratis tidur saat sepi, jadi permintaan pertama sesudahnya sekitar satu detik lebih lambat.
+
+**1. Basis data.** Buat proyek di [Neon](https://neon.tech) dengan region **Singapore**. Salin dua alamat dari tombol Connect: alamat langsung (tanpa `-pooler`) untuk migrasi, dan alamat pooled (dengan `-pooler`) untuk Vercel.
+
+**2. Tabel dan akun contoh.** Jalankan dari laptop dengan alamat langsung. Kata sandi akun contoh mengikuti `SEED_PASSWORD` di `.env` laptop.
+
+```powershell
+$env:DATABASE_URL = "alamat-langsung-dari-neon"; npm run db:migrate; npm run db:seed; Remove-Item Env:DATABASE_URL
+```
+
+**3. Proyek Vercel.** Masuk [Vercel](https://vercel.com) dengan akun GitHub, lalu **Add New → Project** dan pilih repositori ini. Pengaturan build sudah ada di `vercel.json`.
+
+**4. Penyimpanan foto.** Di proyek Vercel, buka **Storage → Create → Blob**, pilih **Private**, lalu sambungkan ke proyek. `BLOB_READ_WRITE_TOKEN` terisi sendiri.
+
+**5. Variabel lingkungan.** Isi di **Settings → Environment Variables**:
+
+| Nama | Isi |
+| --- | --- |
+| `DATABASE_URL` | Alamat pooled dari Neon, ditambah `&pgbouncer=true` di ujungnya |
+| `AUTH_SECRET` | Teks acak baru (`openssl rand -base64 32`), jangan sama dengan laptop |
+| `AUTH_TRUST_HOST` | `true` |
+| `AUTH_URL` | Alamat situsnya, misalnya `https://cyclesale.vercel.app`. Isi setelah deploy pertama, lalu deploy ulang. |
+| `QUICK_LOGIN` | `true` selama masih demo, supaya akun contoh bisa dimasuki satu klik seperti di laptop |
+| `GEMINI_API_KEY` | Kunci dari Google AI Studio. Kosong berarti petugas menghitung sendiri. |
+| `MAX_PHOTO_MB` | `4`. Vercel menolak unggahan di atas 4,5 MB. Foto dari aplikasi sudah dikecilkan di HP, jadi biasanya jauh di bawah itu. |
+| `CONTACT_EMAIL` | Boleh kosong |
+
+**6. Deploy.** Tekan **Deploy**. Setiap push ke `main` akan dideploy ulang otomatis. HTTPS sudah aktif, jadi kamera HP bisa langsung memindai QR dan memotret sampel.
+
+Bila skema basis data berubah, ulangi langkah 2 dengan `npm run db:migrate` saja. `npm run db:seed` menghapus semua data dan mengisinya lagi dengan data contoh.
+
 ## Isi repositori
 
 | Folder | Isi |

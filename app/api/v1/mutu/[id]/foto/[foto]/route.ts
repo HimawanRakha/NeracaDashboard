@@ -4,6 +4,9 @@ import { requireUnit } from "@/lib/auth";
 import { checkView, evaluatePhoto, removePhoto, retryPhoto } from "@/lib/checks";
 import { route } from "@/lib/http";
 
+/** Penilaian foto oleh Gemini berjalan setelah jawaban dikirim; di Vercel fungsinya diberi waktu sampai 60 detik. */
+export const maxDuration = 60;
+
 type P = { id: string; foto: string };
 
 /** Menilai ulang satu foto. */
